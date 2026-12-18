@@ -1,0 +1,443 @@
+#!/bin/sh
+# regoggles-calib — this unit's calibration backup on the calib partition
+# The partition is the default source:
+# the boot scripts give the Wi-Fi file to the driver and put the Bluetooth
+# values back into the companion; nothing else writes here.
+#
+#   regoggles-calib status
+#   regoggles-calib wifi set <file>
+#   regoggles-calib wifi set <key>=<value>...    xtal_cap= xtal_cap_fine= ofst_*= lvl_*= MAC_ADDR=
+#   regoggles-calib wifi chip                    what the chip holds: the efuse copies and the values in use
+#   regoggles-calib wifi import-chip             those become the backup (efuse first; what efuse never got stays as it is)
+#   regoggles-calib wifi burn [--yes]            the backup's values into the chip's efuse (about two writes per field)
+#   regoggles-calib wifi apply                   the stored file goes to the driver now (the Wi-Fi link drops)
+#   regoggles-calib wifi clear                   the image default again
+#   regoggles-calib bt set <ppm=<0..255>> <mac=<aa:bb:cc:dd:ee:ff>>...
+#                                                the companion gets the values, the backup too
+#   regoggles-calib bt save                      the companion's values become the backup
+#   regoggles-calib bt restore                   the backup goes back into the companion
+#   regoggles-calib restore                      wifi apply + bt restore
+#   regoggles-calib boot                         at boot: bt restore once the companion answers
+#
+# The chip commands put the driver in the vendor's RF test mode (cpmode) and
+# reload it; the Wi-Fi link is down for that time and comes back after.
+
+CALIB=/calib
+WIFI_DIR=$CALIB/aic8800d80
+WIFI_FILE=$WIFI_DIR/aic_userconfig_8800d80.txt
+WIFI_LIVE=/lib/firmware/aic8800d80/aic_userconfig_8800d80.txt
+WIFI_ROM=/rom/lib/firmware/aic8800d80/aic_userconfig_8800d80.txt
+BT_FILE=$CALIB/wq7036ax/bt.conf
+CPMODE=/sys/devices/platform/aic-bsp/aicbsp_info/cpmode
+HEX=[0-9A-Fa-f][0-9A-Fa-f]
+MAC_RE="^$HEX:$HEX:$HEX:$HEX:$HEX:$HEX\$"
+
+SELF=$(command -v "$0" 2>/dev/null || echo "$0")
+die() { echo "regoggles-calib: $*" >&2; exit 1; }
+usage() { sed -n 's/^#   //p' "$SELF"; exit 1; }
+mounted() { grep -q " $CALIB " /proc/mounts; }
+need_mount() {
+	mounted && return 0
+	mount -t ext4 /dev/by-name/calib "$CALIB" 2>/dev/null || \
+		die "the calib partition is not mounted (it is formatted at the next boot when blank)"
+}
+put() {		# stdin becomes <file>, atomically, inside the calib filesystem
+	d=$(dirname "$1"); mkdir -p "$d"
+	cat > "$1.tmp" || return 1
+	sync
+	mv "$1.tmp" "$1" || return 1
+	sync
+}
+upper() { echo "$1" | tr a-f A-F; }
+is_mac() { echo "$1" | grep -q "$MAC_RE"; }
+is_int() { case "${1#-}" in ''|*[!0-9]*) return 1 ;; esac; }
+
+# ── Wi-Fi (aic8800D80) ───────────────────────────────────────────────
+wifi_value() { sed -n "s/^$1=//p" "$2" | head -1; }
+wifi_mode() {
+	ubus call regoggles.network.wifi wifi.status '{}' 2>/dev/null | sed -n 's/.*"mode": *"\([a-z]*\)".*/\1/p'
+}
+wifi_mac_live() {
+	ubus call regoggles.network.wifi wifi.status '{}' 2>/dev/null | \
+		sed -n 's/.*"mac": *"\([^"]*\)".*/\1/p'
+}
+wifi_show() {
+	echo "      xtal_enable=$(wifi_value xtal_enable "$1") xtal_cap=$(wifi_value xtal_cap "$1") xtal_cap_fine=$(wifi_value xtal_cap_fine "$1") ofst2x_enable=$(wifi_value ofst2x_enable "$1") MAC_ADDR=$(wifi_value MAC_ADDR "$1")"
+}
+wifi_in_use() {
+	live=$(md5sum < "$WIFI_LIVE" 2>/dev/null | cut -c1-12)
+	if [ -f "$WIFI_FILE" ] && [ "$live" = "$(md5sum < "$WIFI_FILE" | cut -c1-12)" ]; then
+		echo "the backup"
+	elif [ "$live" = "$(md5sum < "$WIFI_ROM" 2>/dev/null | cut -c1-12)" ]; then
+		echo "the image default"
+	else
+		echo "another file (md5 $live)"
+	fi
+}
+wifi_reload() {	# the driver reads the file (and cpmode) when its modules load
+	i=0
+	while [ $i -lt 2 ]; do
+		[ "$(wifi_mode)" = ap ] && ubus call regoggles.network.wifi wifi.ap.stop '{}' >/dev/null 2>&1
+		j=0
+		while [ $j -lt 8 ] && [ "$(wifi_mode)" = ap ]; do sleep 2; j=$((j + 1)); done
+		if lsmod | grep -q aic8800; then
+			ubus call regoggles.network.wifi wifi.radio '{"on":false}' >/dev/null 2>&1
+			j=0
+			while [ $j -lt 20 ] && lsmod | grep -q aic8800; do
+				sleep 2; j=$((j + 1))
+				[ "$(wifi_mode)" = ap ] && break	# sysd's crash recovery brought it back
+			done
+		fi
+		lsmod | grep -q aic8800 || break
+		i=$((i + 1))
+	done
+	if lsmod | grep -q aic8800; then
+		echo "regoggles-calib: the driver did not unload — the new file is used at the next boot" >&2
+		return 1
+	fi
+	ubus call regoggles.network.wifi wifi.radio '{"on":true}' >/dev/null 2>&1 || \
+		{ echo "regoggles-calib: wifi.radio on failed" >&2; return 1; }
+	j=0
+	while [ $j -lt 15 ] && [ ! -e /sys/class/net/wlan0 ]; do sleep 2; j=$((j + 1)); done
+	sleep 3	# the netdev exists before the firmware is up
+}
+testmode() {	# 1 = the vendor's RF test mode, 0 = normal; the driver loads accordingly
+	[ -e "$CPMODE" ] || die "no cpmode node — the aic8800 driver is not on this board"
+	echo "$1" > "$CPMODE" || die "cannot write $CPMODE"
+	wifi_reload && return 0
+	[ "$1" = 1 ] && echo 0 > "$CPMODE" 2>/dev/null	# never enter test mode on a driver that did not reload
+	exit 1
+}
+ap_quiet() {	# nothing on the radio while the chip is read: with the hotspot up, the efuse reads end in "cmd queue crashed" (sysd would reload the driver mid-read)
+	j=0
+	while [ $j -lt 6 ] && [ "$(wifi_mode)" != ap ] && [ "$(wifi_mode)" != sta ]; do sleep 2; j=$((j + 1)); done
+	case "$(wifi_mode)" in
+	ap) ubus call regoggles.network.wifi wifi.ap.stop '{}' >/dev/null 2>&1 ;;
+	sta) ubus call regoggles.network.wifi wifi.sta.disconnect '{}' >/dev/null 2>&1 ;;
+	esac
+	j=0
+	while [ $j -lt 8 ] && [ "$(wifi_mode)" != none ] && [ -n "$(wifi_mode)" ]; do sleep 2; j=$((j + 1)); done
+}
+in_testmode() {	# run a chip command in test mode, and always come back out of it
+	testmode 1
+	( trap 'echo 0 > "$CPMODE" 2>/dev/null' EXIT; ap_quiet; "$@" ); r=$?
+	testmode 0 || { echo "regoggles-calib: the driver stays in test mode until it is reloaded (a boot does it)" >&2; exit 1; }
+	return $r
+}
+wifi_set_file() {
+	[ -n "$1" ] || usage
+	[ -f "$1" ] || die "no such file: $1"
+	n=$(wc -c < "$1")
+	[ "$n" -ge 50 ] && [ "$n" -le 16384 ] || die "not a userconfig: $n bytes"
+	bad=$(grep -v '^[[:space:]]*#' "$1" | grep -v '^[[:space:]]*$' | grep -v '^[A-Za-z_0-9][A-Za-z_0-9]*=' | head -3)
+	[ -z "$bad" ] || die "not a userconfig — these lines are not key=value: $bad"
+	need_mount
+	mkdir -p "$WIFI_DIR"
+	put "$WIFI_FILE" < "$1" || die "write to $WIFI_FILE failed"
+	echo "Wi-Fi backup written: $WIFI_FILE ($(wc -c < "$WIFI_FILE") B)"
+	wifi_show "$WIFI_FILE"
+	echo "'regoggles-calib wifi apply' makes the driver use it now; a boot does it by itself"
+}
+wifi_set_keys() {
+	[ $# -gt 0 ] || usage
+	need_mount
+	if [ -f "$WIFI_FILE" ]; then base=$WIFI_FILE; else base=$WIFI_ROM; fi
+	[ -f "$base" ] || die "no userconfig to start from"
+	tmp=/tmp/regoggles-calib.userconfig
+	cp "$base" "$tmp" || die "cannot read $base"
+	for kv in "$@"; do
+		k=${kv%%=*}; v=${kv#*=}
+		[ "$k" != "$kv" ] || die "expected key=value, got '$kv'"
+		case "$k" in
+		MAC_ADDR) is_mac "$v" || die "MAC_ADDR must be aa:bb:cc:dd:ee:ff"; v=$(upper "$v") ;;
+		xtal_enable|xtal_cap|xtal_cap_fine|ofst2x_enable|loss_enable|loss_value|ofst_*|lvl_*)
+			is_int "$v" || die "$k: a whole number is expected" ;;
+		*) die "unknown key '$k' (xtal_cap, xtal_cap_fine, ofst_*, lvl_*, MAC_ADDR)" ;;
+		esac
+		if grep -q "^$k=" "$tmp"; then
+			sed -i "s|^$k=.*|$k=$v|" "$tmp"
+		else
+			echo "$k=$v" >> "$tmp"   # the image default carries no MAC_ADDR line
+		fi
+	done
+	put "$WIFI_FILE" < "$tmp"; r=$?
+	rm -f "$tmp"
+	[ $r -eq 0 ] || die "write to $WIFI_FILE failed"
+	echo "Wi-Fi backup written: $WIFI_FILE"
+	wifi_show "$WIFI_FILE"
+}
+
+# The vendor tool reads efuse with the argument-less commands (GET_FREQ_CAL,
+# RDWR_EFUSE_PWROFST, GET_MAC_ADDR); SET_FREQ_CAL and the same RDWR_EFUSE_*
+# with arguments write it — a field takes about two writes. Chip commands run
+# in test mode, the vendor's flow for the RF commands.
+rf() {	# one READ: RF_OUT = the tool's answer; retried while the driver settles after its reload
+	i=0
+	while [ $i -lt 10 ]; do
+		RF_OUT=$(aicrf_wifi_test wlan0 "$@" 2>&1)
+		echo "$RF_OUT" | grep -q '^done:' && return 0
+		sleep 2; i=$((i + 1))
+	done
+	return 1
+}
+chip_xtal() {		# "<cap> <fine>" in decimal from efuse, 0 0 when never burned
+	rf GET_FREQ_CAL || { echo "read failed"; return 1; }
+	h=$(echo "$RF_OUT" | sed -n 's/.*xtal_cap=0x\([0-9a-fA-F]*\), xtal_cap_fine=0x\([0-9a-fA-F]*\).*/\1 \2/p')
+	[ -n "$h" ] || { echo "read failed"; return 1; }
+	echo "$((0x$(echo "$h" | cut -d' ' -f1))) $((0x$(echo "$h" | cut -d' ' -f2)))"
+}
+chip_mac() {		# the efuse MAC, empty when there is none
+	rf GET_MAC_ADDR || return 1
+	echo "$RF_OUT" | sed -n 's/.*macaddr = //p' | sed 's/ : /:/g'
+}
+chip_ofst() {		# RDWR_PWROFST (in use) | RDWR_EFUSE_PWROFST (efuse copy) → ofst_*= lines
+	rf "$1" || return 1
+	echo "$RF_OUT" | awk '/\[[0-2]\] =/ {
+		grp = substr($1, 2, 1) + 0; row++
+		if (row <= 3) { band = "2g4"; split("11b ofdm_highrate ofdm_lowrate", nm, " "); split("1_4 5_9 10_13", ch, " "); n = 3 }
+		else { band = "5g"; split("ofdm_lowrate ofdm_highrate ofdm_midrate", nm, " "); split("42 58 106 122 138 155", ch, " "); n = 6 }
+		for (i = 0; i < n; i++) printf "ofst_%s_%s_chan_%s=%s\n", band, nm[grp + 1], ch[i + 1], $(3 + i)
+	}'
+}
+chip_report() {
+	if rf GET_FREQ_CAL; then echo "efuse frequency calibration (0 = never burned): $(echo "$RF_OUT" | sed -n 's/^done: //p')"; fi
+	echo "efuse MAC: $(m=$(chip_mac); echo "${m:-none}")   in use: $(wifi_mac_live)"
+	echo "power offsets in use:";	rf RDWR_PWROFST && echo "$RF_OUT" | sed -n '/pwrofst/,$p'
+	echo "power offsets in efuse:";	rf RDWR_EFUSE_PWROFST && echo "$RF_OUT" | sed -n '/pwrofst/,$p'
+}
+chip_import() {	# efuse first; an item efuse never got keeps the value of the file in use
+	xtal=$(chip_xtal) || die "the driver did not answer GET_FREQ_CAL"
+	cap=$(echo "$xtal" | cut -d' ' -f1); fine=$(echo "$xtal" | cut -d' ' -f2)
+	[ "$cap" -gt 0 ] || cap=$(wifi_value xtal_cap "$WIFI_LIVE")
+	[ "$fine" -gt 0 ] || fine=$(wifi_value xtal_cap_fine "$WIFI_LIVE")
+	mac=$(upper "$(chip_mac)"); case "$mac" in ''|00:00:00:00:00:00) mac=$(wifi_mac_live) ;; esac
+	set -- "xtal_cap=$cap" "xtal_cap_fine=$fine" "MAC_ADDR=$mac"
+	for kv in $(chip_ofst RDWR_EFUSE_PWROFST); do
+		case "$kv" in *=0) ;; ofst_*=*) set -- "$@" "$kv" ;; esac
+	done
+	wifi_set_keys "$@"
+}
+ofst_args() {	# ofst_<band>_<rate>_chan_<c> <value> → "<func> <type> <chgrp> <value>" for RDWR_EFUSE_PWROFST
+	k=${1#ofst_}; v=$2
+	band=${k%%_*}; rest=${k#*_}; rate=${rest%%_chan_*}; ch=${rest#*_chan_}
+	case "$band:$rate" in
+	2g4:11b) t=0 ;; 2g4:ofdm_highrate) t=1 ;; 2g4:ofdm_lowrate) t=2 ;;
+	5g:ofdm_lowrate) t=0 ;; 5g:ofdm_highrate) t=1 ;; 5g:ofdm_midrate) t=2 ;;
+	*) return 1 ;;
+	esac
+	case "$ch" in
+	1_4|42) g=0 ;; 5_9|58) g=1 ;; 10_13|106) g=2 ;; 122) g=3 ;; 138) g=4 ;; 155) g=5 ;;
+	*) return 1 ;;
+	esac
+	[ "$band" = 2g4 ] && f=1 || f=2
+	echo "$f $t $g $v"
+}
+backup_ofst() { sed -n 's/^\(ofst_[A-Za-z_0-9]*\)=\(-\{0,1\}[0-9]*\)$/\1=\2/p' "$WIFI_FILE"; }
+chip_burn() {	# efuse is a one-way door: the plan is shown, "yes" (or --yes) writes it
+	cap=$(wifi_value xtal_cap "$WIFI_FILE"); fine=$(wifi_value xtal_cap_fine "$WIFI_FILE")
+	mac=$(wifi_value MAC_ADDR "$WIFI_FILE"); ofst_on=$(wifi_value ofst2x_enable "$WIFI_FILE")
+	have=$(chip_xtal) || die "the driver did not answer GET_FREQ_CAL"
+	hcap=$(echo "$have" | cut -d' ' -f1); hfine=$(echo "$have" | cut -d' ' -f2)
+	emac=$(upper "$(chip_mac)")
+	eofst=$(chip_ofst RDWR_EFUSE_PWROFST)
+	plan=/tmp/regoggles-calib.burn
+	: > "$plan"
+	[ -n "$cap" ] && [ "$cap" != "$hcap" ] && echo "SET_FREQ_CAL $(printf '%x' "$cap")" >> "$plan"
+	[ -n "$fine" ] && [ "$fine" != "$hfine" ] && echo "SET_FREQ_CAL_FINE $(printf '%x' "$fine")" >> "$plan"
+	if [ -n "$mac" ] && [ "$mac" != "$emac" ]; then
+		echo "SET_MAC_ADDR $(echo "$mac" | awk -F: '{printf "%s %s %s %s %s %s", $6, $5, $4, $3, $2, $1}')" >> "$plan"
+	fi
+	if [ "$ofst_on" = 1 ]; then
+		for kv in $(backup_ofst); do
+			k=${kv%%=*}; v=${kv#*=}
+			[ "$(echo "$eofst" | sed -n "s/^$k=//p")" = "$v" ] && continue
+			echo "RDWR_EFUSE_PWROFST $(ofst_args "$k" "$v")" >> "$plan"
+		done
+	else
+		echo "power offsets stay out: ofst2x_enable=0 in the backup"
+	fi
+	if [ ! -s "$plan" ]; then
+		rm -f "$plan"; echo "efuse already holds every value of the backup"; return 0
+	fi
+	echo "efuse holds about two writes per field; a value already there would be overwritten a second time."
+	echo "efuse now: xtal_cap=$hcap xtal_cap_fine=$hfine mac=${emac:-none}"
+	echo "to write from $WIFI_FILE:"
+	sed 's/^/  /' "$plan"
+	if [ "$1" != "--yes" ]; then
+		printf "type yes to burn efuse: "
+		read -r ans || ans=""
+		[ "$ans" = yes ] || { rm -f "$plan"; die "stopped — nothing was written"; }
+	fi
+	while read -r cmd args; do
+		out=$(aicrf_wifi_test wlan0 "$cmd" $args 2>&1 | sed -n 's/^done: //p' | head -1)
+		echo "  $cmd $args -> ${out:-no answer}"
+	done < "$plan"
+	rm -f "$plan"
+	sync
+	have=$(chip_xtal); emac=$(upper "$(chip_mac)"); eofst=$(chip_ofst RDWR_EFUSE_PWROFST)
+	ok=1
+	[ -z "$cap" ] || [ "$cap" = "$(echo "$have" | cut -d' ' -f1)" ] || { echo "MISMATCH xtal_cap: efuse $(echo "$have" | cut -d' ' -f1), backup $cap"; ok=0; }
+	[ -z "$fine" ] || [ "$fine" = "$(echo "$have" | cut -d' ' -f2)" ] || { echo "MISMATCH xtal_cap_fine: efuse $(echo "$have" | cut -d' ' -f2), backup $fine"; ok=0; }
+	[ -z "$mac" ] || [ "$mac" = "$emac" ] || { echo "MISMATCH MAC: efuse ${emac:-none}, backup $mac"; ok=0; }
+	if [ "$ofst_on" = 1 ]; then
+		for kv in $(backup_ofst); do
+			[ "$(echo "$eofst" | sed -n "s/^${kv%%=*}=//p")" = "${kv#*=}" ] || { echo "MISMATCH ${kv%%=*}: efuse $(echo "$eofst" | sed -n "s/^${kv%%=*}=//p"), backup ${kv#*=}"; ok=0; }
+		done
+	fi
+	[ $ok -eq 1 ] && echo "efuse readback matches the backup" || die "efuse readback differs from the backup (see above)"
+}
+wifi_apply() {
+	need_mount
+	[ -f "$WIFI_FILE" ] || die "no Wi-Fi backup to apply"
+	cp "$WIFI_FILE" "$WIFI_LIVE" || die "copy to $WIFI_LIVE failed"
+	wifi_reload || exit 1
+	echo "Wi-Fi: $(wifi_in_use) is in use; wlan0 mac $(wifi_mac_live)"
+}
+wifi_clear() {
+	need_mount
+	rm -f "$WIFI_FILE"; sync
+	[ -f "$WIFI_ROM" ] && cp "$WIFI_ROM" "$WIFI_LIVE"   # never rm the live copy: a whiteout hides the rom file too
+	wifi_reload || exit 1
+	echo "Wi-Fi: backup removed, $(wifi_in_use) is in use"
+}
+
+# ── Bluetooth (WQ7036AX) ─────────────────────────────────────────────
+ft() { wq_bt_test "$@" 2>/dev/null; }
+ft_wake() { wq_bt_test wake >/dev/null 2>&1; }      # alone, the companion sleeps first
+bt_read() {		# ppm | mac | btmac → the value, or nothing when none is stored
+	ft_wake
+	out=$(ft "$1 read")
+	case "$out" in OK\ *) echo "${out#OK }" ;; *) echo "" ;; esac
+}
+bt_write() {	# ppm <0..255> | mac <aa:bb:cc:dd:ee:ff>
+	ft_wake
+	out=$(ft oem unlock)
+	case "$out" in OK*) ;; *) die "companion: oem unlock failed ($out)" ;; esac
+	out=$(ft "$1 write $2")
+	wq_bt_test oem lock >/dev/null 2>&1
+	case "$out" in OK*) ;; *) die "companion: $1 write failed ($out)" ;; esac
+}
+bt_show() {
+	b_ppm=$(sed -n 's/^ppm=//p' "$BT_FILE" 2>/dev/null)
+	b_mac=$(sed -n 's/^mac=//p' "$BT_FILE" 2>/dev/null)
+	if [ -f "$BT_FILE" ]; then
+		echo "Bluetooth backup: $BT_FILE — ppm=${b_ppm:--} mac=${b_mac:--}"
+	else
+		echo "Bluetooth backup: none"
+	fi
+	c_ppm=$(bt_read ppm); c_mac=$(bt_read mac); run=$(bt_read btmac)
+	echo "      companion: ppm=${c_ppm:-(none stored)} oem mac=${c_mac:--} running=$(echo "$run" | tr a-f A-F)"
+	if [ -f "$BT_FILE" ]; then
+		if { [ -z "$b_ppm" ] || [ "$b_ppm" = "$c_ppm" ]; } && \
+		   { [ -z "$b_mac" ] || [ "$(upper "$b_mac")" = "$(upper "$c_mac")" ]; }; then
+			echo "      agrees with the backup"
+		else
+			echo "      DIFFERS from the backup ('regoggles-calib bt restore' writes the backup back)"
+		fi
+	fi
+}
+bt_save() {
+	need_mount
+	ppm=$(bt_read ppm); mac=$(bt_read mac)
+	old_ppm=$(sed -n 's/^ppm=//p' "$BT_FILE" 2>/dev/null)
+	old_mac=$(sed -n 's/^mac=//p' "$BT_FILE" 2>/dev/null)
+	[ -n "$ppm" ] || ppm=$old_ppm      # a value the chip lost does not fall out of the backup
+	[ -n "$mac" ] || mac=$old_mac
+	[ -n "$ppm$mac" ] || die "the companion holds no ppm and no mac"
+	{
+		echo "# this unit's Bluetooth calibration (WQ7036AX): regoggles-calib bt set|save writes it"
+		[ -n "$ppm" ] && echo "ppm=$ppm"
+		[ -n "$mac" ] && echo "mac=$(upper "$mac")"
+	} | put "$BT_FILE" || die "write to $BT_FILE failed"
+	echo "Bluetooth backup written: $BT_FILE — ppm=${ppm:--} mac=$(upper "${mac:--}")"
+}
+bt_restore() {
+	need_mount
+	if [ ! -f "$BT_FILE" ]; then echo "Bluetooth: no backup, nothing to restore"; return 0; fi
+	w_ppm=$(sed -n 's/^ppm=//p' "$BT_FILE"); w_mac=$(sed -n 's/^mac=//p' "$BT_FILE")
+	c_ppm=$(bt_read ppm); c_mac=$(bt_read mac)
+	r=0
+	if [ -n "$w_ppm" ] && [ "$w_ppm" != "$c_ppm" ]; then
+		bt_write ppm "$w_ppm"; echo "Bluetooth: ppm ${c_ppm:-(none)} -> $w_ppm written to the companion"; r=1
+	fi
+	if [ -n "$w_mac" ] && [ "$(upper "$w_mac")" != "$(upper "$c_mac")" ]; then
+		bt_write mac "$w_mac"
+		echo "Bluetooth: mac ${c_mac:-(none)} -> $(upper "$w_mac") written to the companion (the running address follows after a reboot)"; r=1
+	fi
+	[ $r -eq 1 ] || echo "Bluetooth: the companion already agrees with the backup"
+	return 0
+}
+bt_set() {
+	[ $# -gt 0 ] || usage
+	for kv in "$@"; do
+		k=${kv%%=*}; v=${kv#*=}
+		case "$k" in
+		ppm) is_int "$v" && [ "$v" -ge 0 ] && [ "$v" -le 255 ] || die "ppm must be 0..255"
+		     bt_write ppm "$v" ;;
+		mac) is_mac "$v" || die "mac must be aa:bb:cc:dd:ee:ff"
+		     bt_write mac "$(upper "$v")" ;;
+		*) die "unknown '$kv' (ppm=<0..255> or mac=<aa:bb:cc:dd:ee:ff>)" ;;
+		esac
+	done
+	bt_save
+	echo "'wq_bt_test reboot' (or the next boot) makes the companion run the new values"
+}
+calib_boot() {	# S56calib: the companion needs a moment after boot
+	[ -f "$BT_FILE" ] || exit 0
+	i=0
+	while [ $i -lt 45 ]; do
+		ubus call regoggles.bt bt.status '{}' 2>/dev/null | grep -q chip_id && break
+		sleep 2; i=$((i + 1))
+	done
+	sleep 3
+	echo "[calib] $($SELF bt restore 2>&1 | tr '\n' ' ')" > /dev/kmsg
+}
+
+# ── status ───────────────────────────────────────────────────────────
+status() {
+	if mounted; then
+		echo "calib partition: $(readlink -f /dev/by-name/calib) mounted at $CALIB ($(df -k "$CALIB" | tail -1 | awk '{print $2}') KiB, $(df -k "$CALIB" | tail -1 | awk '{print $4}') free)"
+	else
+		echo "calib partition: NOT mounted"
+	fi
+	if [ -f "$WIFI_FILE" ]; then
+		echo "Wi-Fi backup:    $WIFI_FILE ($(wc -c < "$WIFI_FILE") B, md5 $(md5sum < "$WIFI_FILE" | cut -c1-12))"
+		wifi_show "$WIFI_FILE"
+	else
+		echo "Wi-Fi backup:    none"
+	fi
+	echo "      in use:    $(wifi_in_use); wlan0 mac $(wifi_mac_live)"
+	bt_show
+	for f in "$CALIB"/imu*.json; do
+		if [ -f "$f" ]; then echo "IMU calibration: $f"; fi
+	done
+	if [ -f "$CALIB/wifi.conf" ]; then echo "saved Wi-Fi networks: $CALIB/wifi.conf"; fi
+}
+
+case "$1" in
+status) status ;;
+wifi)
+	shift
+	case "$1" in
+	set) shift; if [ -f "$1" ] && [ $# -eq 1 ]; then wifi_set_file "$1"; else wifi_set_keys "$@"; fi ;;
+	chip) in_testmode chip_report ;;
+	import-chip) need_mount; in_testmode chip_import ;;
+	burn) need_mount; [ -f "$WIFI_FILE" ] || die "no Wi-Fi backup — calibrate into the file first (wifi set …)"; shift; in_testmode chip_burn "$@" ;;
+	apply) wifi_apply ;;
+	clear) wifi_clear ;;
+	*) usage ;;
+	esac ;;
+bt)
+	shift
+	case "$1" in
+	set) shift; bt_set "$@" ;;
+	save) bt_save ;;
+	restore) bt_restore ;;
+	*) usage ;;
+	esac ;;
+restore) need_mount
+	if [ -f "$WIFI_FILE" ]; then wifi_apply; else echo "Wi-Fi: no backup, nothing to restore"; fi
+	bt_restore ;;
+boot) calib_boot ;;
+*) usage ;;
+esac

@@ -1,0 +1,32 @@
+From: reGoggles restart 2026-11-05
+Subject: [PATCH] vin: poll for the i2c adapter at built-in subdev registration
+
+With VIN built into the kernel (=y), __vin_subdev_register can run before
+the TWI controller probes; i2c_get_adapter() returns NULL and the sensor
+registration fails permanently (observed: sc1220iot_mipi request i2c1
+adapter failed at t=1.5s while twi1 probes at t=1.96s). There is no
+-EPROBE_DEFER plumbing on this path, so poll briefly (2s) instead.
+
+--- a/bsp/drivers/vin/vin.c	2026-11-05 01:57:14.626988847 +0000
++++ b/bsp/drivers/vin/vin.c	2026-11-05 01:57:14.663990482 +0000
+@@ -1814,8 +1814,19 @@
+ 			vin_log(VIN_LOG_MD, "%s register OK!\n", name);
+ 		}
+ 	} else if (type == VIN_MODULE_TYPE_I2C) {
+-		struct i2c_adapter *adapter = i2c_get_adapter(bus_sel);
++		struct i2c_adapter *adapter = NULL;
++		int try;
+ 
++		/* Built-in (=y) probe ordering: sensor subdev registration can
++		 * run before the TWI controller probes, and this path has no
++		 * -EPROBE_DEFER plumbing. Poll briefly for the adapter instead
++		 * of failing the registration permanently. */
++		for (try = 0; try < 60; try++) {
++			adapter = i2c_get_adapter(bus_sel);
++			if (adapter != NULL)
++				break;
++			msleep(100);
++		}
+ 		if (adapter == NULL) {
+ 			vin_err("%s request i2c%d adapter failed!\n", name, bus_sel);
+ 			return NULL;

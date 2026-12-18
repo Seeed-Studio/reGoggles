@@ -1,0 +1,28 @@
+From: reGoggles EVT2 bring-up
+Subject: [PATCH] iio: register the LSM6DSVQTR IMU driver
+
+Wire the reGoggles clean-room LSM6DSVQTR driver (shipped via rsync at
+bsp/drivers/iio/imu/lsm6dsv/ — accel+gyro IIO channels, 32-bit hw
+timestamp, DEN/FSYNC input for camera XVS sync) into the iio Kconfig
+and Makefile.
+
+--- a/bsp/drivers/iio/Kconfig
++++ b/bsp/drivers/iio/Kconfig
+@@ -7,4 +7,7 @@
+ 
+ source "$(BSP_TOP)drivers/iio/temperature/Kconfig"
+ 
++#reGoggles ST LSM6DSVQTR 6-axis IMU (IIO, DEN/FSYNC support)
++source "$(BSP_TOP)drivers/iio/imu/lsm6dsv/Kconfig"
++
+ endmenu
+--- a/bsp/drivers/iio/Makefile
++++ b/bsp/drivers/iio/Makefile
+@@ -3,4 +3,5 @@
+ # Makefile for the industrial I/O core.
+ #
+ 
+-obj-y += temperature/
+\ No newline at end of file
++obj-y += temperature/#reGoggles ST LSM6DSVQTR IMU
++obj-y += imu/

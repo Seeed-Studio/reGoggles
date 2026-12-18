@@ -1,0 +1,14 @@
+#!/bin/sh
+# S15usbnet — the USB gadget at boot: the NCM network plus adb, unless the
+# /etc/regoggles/usb-noadb marker switches adb off. /etc/regoggles/usb-mode.sh
+# does the work. Plain sh like the image's other regoggles init scripts
+# (rc.final runs /etc/init.d/S??*); adbd is not in load_script.conf any more,
+# so nothing configures the gadget before this runs.
+case "$1" in
+start|boot)
+	sh /etc/regoggles/usb-mode.sh
+	;;
+stop)
+	[ -f /tmp/udhcpd-usb.pid ] && kill "$(cat /tmp/udhcpd-usb.pid)" 2>/dev/null
+	;;
+esac

@@ -1,0 +1,31 @@
+--- a/brandy/brandy-2.0/tools/gen_boot0_dts_head
++++ b/brandy/brandy-2.0/tools/gen_boot0_dts_head
+@@ -31,22 +31,22 @@
+     """
+     # U+2011 (non-breaking hyphen) vs U+002d (ASCII hyphen)
+     if '‑' in line:  # This is U+2011
+-        print("\033[33mWARNING: Line " + linenum + " contains non-breaking hyphen (U+2011), which may be confused with ASCII hyphen (U+002d)\033[0m")
++        print("\033[33mWARNING: Line " + str(linenum) + " contains non-breaking hyphen (U+2011), which may be confused with ASCII hyphen (U+002d)\033[0m")
+     # U+2010 (hyphen) vs U+002d (ASCII hyphen)
+     if '‐' in line:  # This is U+2010
+-        print("\033[33mWARNING: Line " + linenum + " contains hyphen (U+2010), which may be confused with ASCII hyphen (U+002d)\033[0m")
++        print("\033[33mWARNING: Line " + str(linenum) + " contains hyphen (U+2010), which may be confused with ASCII hyphen (U+002d)\033[0m")
+     # U+2013 (en dash) vs U+002d (ASCII hyphen)
+     if '–' in line:  # This is U+2013
+-        print("\033[33mWARNING: Line " + linenum + " contains en dash (U+2013), which may be confused with ASCII hyphen (U+002d)\033[0m")
++        print("\033[33mWARNING: Line " + str(linenum) + " contains en dash (U+2013), which may be confused with ASCII hyphen (U+002d)\033[0m")
+     # U+2014 (em dash) vs U+002d (ASCII hyphen)
+     if '—' in line:  # This is U+2014
+-        print("\033[33mWARNING: Line " + linenum + " contains em dash (U+2014), which may be confused with ASCII hyphen (U+002d)\033[0m")
++        print("\033[33mWARNING: Line " + str(linenum) + " contains em dash (U+2014), which may be confused with ASCII hyphen (U+002d)\033[0m")
+     # U+00b7 (middle dot) vs U+002e (period)
+     if '·' in line:  # This is U+00b7
+-        print("\033[33mWARNING: Line " + linenum + " contains middle dot (U+00b7), which may be confused with period (U+002e)\033[0m")
++        print("\033[33mWARNING: Line " + str(linenum) + " contains middle dot (U+00b7), which may be confused with period (U+002e)\033[0m")
+     # U+0022 (quotation mark) vs U+201c (left double quote) vs U+201d (right double quote)
+     if '“' in line or '”' in line:  # These are U+201c and U+201d
+-        print("\033[33mWARNING: Line " + linenum + " contains smart quotes (U+201c or U+201d), which may be confused with ASCII quotes (U+0022)\033[0m")
++        print("\033[33mWARNING: Line " + str(linenum) + " contains smart quotes (U+201c or U+201d), which may be confused with ASCII quotes (U+0022)\033[0m")
+ 
+ 
+ def parse_dts_reserved_mem(tree, node_path):

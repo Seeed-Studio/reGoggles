@@ -1,0 +1,17 @@
+# Tina SDK baseline — vendor content, NOT part of this repository
+# Recorded for reproducibility. The SDK tree itself is gitignored.
+SDK_MANIFEST_COMMIT=4d10fa0fd87d15df9f7a5bea0152c63e062c6004
+SDK_RELEASE=ipc-v861-tina-v1.1-release
+SDK_BRANCH=product-ipc-v861-tina-stable
+SDK_SYNCED_AT=2026-10-22
+
+# Applied vendor patch sets (bundles live in tina-sdk/patches/, gitignored)
+VENDOR_PATCH_1=V861SDK1.1_GeneralPatch1.tar.gz
+VENDOR_PATCH_1_SHA256=07093ba7cda15e85975ebff502c23135e2168fdbc02b41ae1be20aaebc1632d6
+VENDOR_PATCH_1_STATUS=applied 2026-10-22 — 68 repos, 0 failures
+VENDOR_PATCH_2=spl-0001-修复关机后重新开机部分 GPIO 不可用-SDK1.1.zip
+VENDOR_PATCH_2_SHA256=0640ebb58f315e68d1ee716dd109fd9370c4be04e42ecad2f3c9e5d553c78f86
+VENDOR_PATCH_2_STATUS=already included in GeneralPatch1 (reverse-check passed)
+VENDOR_PATCH_3=修复删除 SDK .git 后编译失败问题.zip
+VENDOR_PATCH_3_SHA256=0b3c2dff7e48aa4a488d477602b0cfabc6762277b738452c0f3fe8185f73edbe
+VENDOR_PATCH_3_STATUS=already included in GeneralPatch1 (newer variant in build/aw_patch.sh)

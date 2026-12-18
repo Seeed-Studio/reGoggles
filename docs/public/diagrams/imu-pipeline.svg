@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title>IMU pipeline</title>
+<desc>Two 6-DOF IMUs feed the lsm6dsv IIO drivers and sensord. Samples are read on demand, streamed as imu.samples events, or recorded into .rgimu files; camera frames synchronize through DEN.</desc>
+<defs>
+  <filter id="card-shadow" x="-12%" y="-12%" width="124%" height="132%">
+    <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+</defs>
+<rect width="960" height="420" rx="16" fill="#FFFFFF"/>
+<text x="42" y="44" font-size="20" fill="#0F172A" font-weight="700" text-anchor="start">IMU pipeline</text>
+<text x="42" y="66" font-size="12" fill="#64748B" font-weight="400" text-anchor="start">Two 6-DOF sensors share one driver path; each can be read, streamed, or recorded.</text>
+<rect x="24" y="96" width="220" height="180" rx="12" fill="#ECFDF3" stroke="#BBF7D0" stroke-width="1.25"/>
+<text x="40" y="120" font-size="11.5" fill="#216E2C" font-weight="700" text-anchor="start" letter-spacing="0.8">SENSORS</text>
+<rect x="40" y="132" width="188" height="60" rx="12" fill="#FFFFFF" stroke="#BBF7D0" stroke-width="1.25"/>
+<rect x="40" y="132" width="5" height="60" rx="2.5" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="134.0" y="158.7025" font-size="13.5" fill="#216E2C" font-weight="700" text-anchor="middle">IMU 0</text>
+<text x="134.0" y="176.02749999999997" font-size="10.6" fill="#216E2C" font-weight="400" text-anchor="middle">on-board · TWI2 0x6A</text>
+<rect x="40" y="200" width="188" height="60" rx="12" fill="#FFFFFF" stroke="#BBF7D0" stroke-width="1.25"/>
+<rect x="40" y="200" width="5" height="60" rx="2.5" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="134.0" y="226.7025" font-size="13.5" fill="#216E2C" font-weight="700" text-anchor="middle">IMU 1</text>
+<text x="134.0" y="244.02749999999997" font-size="10.6" fill="#216E2C" font-weight="400" text-anchor="middle">expansion · TWI2 0x6B</text>
+<line x1="244" y1="186" x2="282.8" y2="186.0" stroke="#2E8B3A" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="290.0,186.0 281.0,182.2 281.0,189.8" fill="#2E8B3A"/>
+<rect x="290" y="138" width="200" height="96" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="290" y="138" width="5" height="96" rx="2.5" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="390.0" y="175.01749999999998" font-size="13.5" fill="#0F172A" font-weight="700" text-anchor="middle">IIO · lsm6dsv</text>
+<text x="390.0" y="192.34249999999997" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">kernel driver</text>
+<text x="390.0" y="207.71249999999998" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">DEN / FSYNC with camera</text>
+<line x1="490" y1="186" x2="528.8" y2="186.0" stroke="#2E8B3A" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="536.0,186.0 527.0,182.2 527.0,189.8" fill="#2E8B3A"/>
+<rect x="536" y="138" width="160" height="96" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="536" y="138" width="5" height="96" rx="2.5" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="616.0" y="175.01749999999998" font-size="13.5" fill="#0F172A" font-weight="700" text-anchor="middle">sensord</text>
+<text x="616.0" y="192.34249999999997" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">events</text>
+<text x="616.0" y="207.71249999999998" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">capture writer</text>
+<line x1="696" y1="186" x2="734.8" y2="186.0" stroke="#2E8B3A" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="742.0,186.0 733.0,182.2 733.0,189.8" fill="#2E8B3A"/>
+<rect x="742" y="100" width="194" height="52" rx="12" fill="#ECFDF3" stroke="none" stroke-width="1.25"/>
+<rect x="742" y="100" width="5" height="52" rx="2.5" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="839.0" y="122.69999999999999" font-size="12.6" fill="#216E2C" font-weight="700" text-anchor="middle">sensor.imu.read</text>
+<text x="839.0" y="139.31" font-size="10.2" fill="#216E2C" font-weight="400" text-anchor="middle">single sample</text>
+<rect x="742" y="160" width="194" height="52" rx="12" fill="#ECFDF3" stroke="none" stroke-width="1.25"/>
+<rect x="742" y="160" width="5" height="52" rx="2.5" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="839.0" y="182.7" font-size="12.6" fill="#216E2C" font-weight="700" text-anchor="middle">imu.samples</text>
+<text x="839.0" y="199.30999999999997" font-size="10.2" fill="#216E2C" font-weight="400" text-anchor="middle">live event stream</text>
+<rect x="742" y="220" width="194" height="52" rx="12" fill="#ECFDF3" stroke="none" stroke-width="1.25"/>
+<rect x="742" y="220" width="5" height="52" rx="2.5" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="839.0" y="242.7" font-size="12.6" fill="#216E2C" font-weight="700" text-anchor="middle">imuN.rgimu</text>
+<text x="839.0" y="259.31" font-size="10.2" fill="#216E2C" font-weight="400" text-anchor="middle">capture recording</text>
+<rect x="24" y="300" width="912" height="94" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.25"/>
+<text x="40" y="324" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">NOTES</text>
+<text x="40" y="350.0" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start">Defaults: 120 Hz ODR; live streaming and recording on the same IMU are mutually exclusive.</text>
+<text x="40" y="367.1" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start">On the current bench unit imu1&#x27;s INT1 line (PD8) does not trigger; the host bridge falls back to polling.</text>
+<text x="40" y="384.2" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start">IMU samples carry their own device timestamps on the same boot-time clock as video and audio.</text>
+</svg>

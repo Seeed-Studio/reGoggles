@@ -1,0 +1,171 @@
+#!/bin/sh
+#
+# Module autoload - sourced by /etc/init.d/rcS::rc_load_modules
+# Loads all modules listed in /etc/modules.d/* (kmod packages)
+#
+# Uses multi-pass retry: insmod has no dependency resolution,
+# so modules that fail due to unresolved symbols are retried
+# in subsequent passes after their dependencies have loaded.
+#
+# Supports /etc/modprobe.d/blacklist-*.conf to skip modules.
+#
+
+MODULES_DIR="/lib/modules/`uname -r`"
+MAX_PASSES=5
+
+# ── Per-unit calibration backup ──
+# The calib partition (keydata=1 — survives reflash/OTA and a factory
+# reset) holds this unit's calibration: the WiFi userconfig (xtal cap,
+# tx power offsets, MAC_ADDR) and the Bluetooth cap code and MAC that
+# regoggles-calib writes. A partition that was never formatted (all zero
+# after a full flash) gets an ext4 filesystem once. The WiFi file the
+# driver reads lives in the overlay, so it is set BEFORE the aic8800
+# modules load: the per-unit backup, or — with none — the image default
+# (an overlay copy left by an older image must not hide a new default).
+calib_src=""
+mkdir -p /calib 2>/dev/null
+if ! mount -t ext4 /dev/by-name/calib /calib 2>/dev/null; then
+    calib_dev=$(readlink -f /dev/by-name/calib 2>/dev/null)
+    if [ -b "$calib_dev" ] && \
+       ! dd if="$calib_dev" bs=4096 count=1 2>/dev/null | hexdump -v -e '1/1 "%02x"' | grep -q '[^0]'; then
+        mkfs.ext4 -m 0 "$calib_dev" >/dev/null 2>&1 && \
+            echo "[calib] blank partition formatted" > /dev/kmsg
+    fi
+    mount -t ext4 /dev/by-name/calib /calib 2>/dev/null || \
+        echo "[calib] WARN: calib partition not mounted" > /dev/kmsg
+fi
+calib_live=/lib/firmware/aic8800d80/aic_userconfig_8800d80.txt
+if [ -f /calib/aic8800d80/aic_userconfig_8800d80.txt ]; then
+    calib_src=/calib/aic8800d80/aic_userconfig_8800d80.txt
+    calib_what="per-board WiFi userconfig applied"
+elif [ -f /rom$calib_live ]; then
+    calib_src=/rom$calib_live
+    calib_what="WiFi userconfig: image default restored"
+fi
+if [ -n "$calib_src" ] && \
+   [ "$(md5sum < "$calib_src")" != "$(md5sum < "$calib_live" 2>/dev/null)" ]; then
+    if cp "$calib_src" "$calib_live" 2>/dev/null; then
+        echo "[calib] $calib_what" > /dev/kmsg
+    else
+        echo "[calib] WARN: copy to /lib/firmware failed — the file found there is used" > /dev/kmsg
+    fi
+fi
+
+# Build blacklist from /etc/modprobe.d/*.conf
+blacklist=""
+for f in /etc/modprobe.d/*.conf; do
+	[ -f "$f" ] || continue
+	while read key mod; do
+		case "$key" in
+			blacklist) blacklist="$blacklist $mod" ;;
+		esac
+	done < "$f"
+done
+
+is_blacklisted() {
+	for b in $blacklist; do
+		[ "$1" = "$b" ] && return 0
+	done
+	return 1
+}
+
+# Collect all modules from /etc/modules.d/* into a flat list.
+# Load order: vin_io first (sensor helpers), then sensor modules, then rest.
+# This ensures sensor drivers can load after vin_io but before vin_v4l2,
+# so vin_v4l2 finds the sensor already registered during its init.
+wq_module=""
+pre_modules=""
+sensor_modules=""
+other_modules=""
+bg_modules=""
+for f in $(ls /etc/modules.d/ 2>/dev/null); do
+	[ -f "/etc/modules.d/$f" ] || continue
+	while read mod args; do
+		case "$mod" in
+			''|'#'*) continue ;;
+		esac
+		case "$mod" in
+			# wq7036 first so keys/LED/boot-factory-reset come up ~3 s earlier;
+			# then vin_io and Wi-Fi before sensors and the rest;
+			# samd21-bridge retries 10 s when absent — load in background so it never stalls boot
+			wq7036) wq_module="$wq_module $mod" ;;
+			vin_io) pre_modules="$pre_modules $mod" ;;
+			# a radio kept off across reboots: sysd loads the pair on demand
+			aic8800_bsp|aic8800_fdrv) [ -f /etc/regoggles/wifi.off ] || pre_modules="$pre_modules $mod" ;;
+			samd21-bridge) bg_modules="$bg_modules $mod" ;;
+			*)
+				case "$f" in
+					*sensor*) sensor_modules="$sensor_modules $mod" ;;
+					*) other_modules="$other_modules $mod" ;;
+				esac
+				;;
+		esac
+	done < "/etc/modules.d/$f"
+done
+all_modules="$wq_module $pre_modules $sensor_modules $other_modules"
+
+# Load modules with multi-pass retry
+remaining="$all_modules"
+pass=0
+while [ -n "$remaining" ] && [ "$pass" -lt "$MAX_PASSES" ]; do
+	pass=$((pass + 1))
+	failed=""
+	for mod in $remaining; do
+		# Skip if already loaded
+		grep -q "^${mod} " /proc/modules 2>/dev/null && continue
+
+		# Skip if built-in to kernel (built-in modules have no initstate file)
+		# Module names in modules.d may use hyphens, but sysfs uses underscores
+		mod_sysfs="${mod//-/_}"
+		if [ -d "/sys/module/${mod_sysfs}" ] && [ ! -f "/sys/module/${mod_sysfs}/initstate" ]; then
+			echo "[mod] SKIP $mod (built-in)" > /dev/kmsg
+			continue
+		fi
+
+		# Skip blacklisted modules
+		if is_blacklisted "$mod"; then
+			echo "[mod] SKIP $mod (blacklisted)" > /dev/kmsg
+			continue
+		fi
+
+		ko="$MODULES_DIR/${mod}.ko"
+		if [ ! -f "$ko" ]; then
+			echo "[mod] SKIP $mod (no .ko)" > /dev/kmsg
+			continue
+		fi
+
+		err=$(insmod "$ko" 2>&1)
+		if [ $? -eq 0 ]; then
+			echo "[mod] OK $mod (pass $pass)" > /dev/kmsg
+			if [ "$mod" = "wq7036" ] && [ -x /etc/regoggles/boot-factory-reset.sh ]; then
+				/etc/regoggles/boot-factory-reset.sh </dev/null >/dev/null 2>&1 &
+			fi
+		elif echo "$err" | grep -q "duplicate symbol"; then
+			echo "[mod] SKIP $mod (builtin)" > /dev/kmsg
+		else
+			failed="$failed $mod"
+		fi
+	done
+	remaining="$failed"
+
+	# Small delay between passes to allow module init to complete
+	[ -n "$remaining" ] && sleep 1
+done
+
+# Log any permanently failed modules
+for mod in $remaining; do
+	echo "[mod] FAIL $mod (after $MAX_PASSES passes)" > /dev/kmsg
+done
+
+# Optional extension-slot drivers that retry when absent: load asynchronously
+for mod in $bg_modules; do
+	ko="$MODULES_DIR/${mod}.ko"
+	[ -f "$ko" ] || continue
+	is_blacklisted "$mod" && continue
+	( trap "" HUP
+	  if insmod "$ko" 2>/dev/null; then
+		echo "[mod] OK $mod (bg)" > /dev/kmsg
+	  fi
+	) </dev/null >/dev/null 2>&1 &
+done
+

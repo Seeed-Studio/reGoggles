@@ -1,0 +1,31 @@
+Subject: vin: tdm stream-on/off visibility prints
+
+tdm230 bring-up timing was invisible in dmesg: rx arm/disarm happen
+inside sunxi_tdm_subdev_s_stream() with only VIN_LOG_FMT-gated logs.
+Print rx arm (with stream_cnt) and disarm unconditionally so stream-on
+races between the two rx (dual-cam offline) can be placed on a dmesg
+timeline next to the sensor stream-on prints and rx frame-error storms.
+
+Diagnostic instrumentation for the probabilistic "tdm0 rx0 frame error!
+width is 0" storm at dual-cam stream-on (self-recovers ~0.5 s, 2-3 of 8
+starts).
+---
+--- a/bsp/drivers/vin/vin-tdm/vin_tdm.c
++++ b/bsp/drivers/vin/vin-tdm/vin_tdm.c
+@@ -1953,6 +1953,8 @@
+ 		tdm_set_rx_cfg(tdm_rx, 1);
+ 		csic_tdm_rx_enable(tdm->id, tdm_rx->id);
+ 		csic_tdm_rx_cap_enable(tdm->id, tdm_rx->id);
++		vin_print("tdm%d rx%d armed (stream_cnt %d)\n",
++			  tdm->id, tdm_rx->id, tdm->stream_cnt);
+ 		vin_log(VIN_LOG_FMT, "rx%d init end\n", tdm_rx->id);
+ 		if (tdm_rx1) {
+ 			tdm->tdm_rx_reset[1] = 0;
+@@ -2014,6 +2016,7 @@
+ #if defined TDM_V200 || defined TDM_V230
+ 		if (!tdm_rx->streaming)
+ 			return 0;
++		vin_print("tdm%d rx%d disarmed\n", tdm->id, tdm_rx->id);
+ 		if (tdm_rx->ws.wdr_mode == ISP_3FDOL_WDR_MODE) {
+ 			tdm_rx1 = &tdm->tdm_rx[1];
+ 			tdm_rx2 = &tdm->tdm_rx[2];

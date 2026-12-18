@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title>Expansion ports</title>
+<desc>The vision expansion port takes a second camera and IMU; the general expansion port takes a ToF module, the SAMD21 I/O module, an SD card, or a custom module. Camera 1 and ToF share a MIPI path.</desc>
+<defs>
+  <filter id="card-shadow" x="-12%" y="-12%" width="124%" height="132%">
+    <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+</defs>
+<rect width="960" height="470" rx="16" fill="#FFFFFF"/>
+<text x="42" y="44" font-size="20" fill="#0F172A" font-weight="700" text-anchor="start">Expansion ports</text>
+<text x="42" y="66" font-size="12" fill="#64748B" font-weight="400" text-anchor="start">Two ports expose the main unit interfaces to official and custom modules.</text>
+<rect x="24" y="110" width="260" height="250" rx="12" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1.25"/>
+<text x="44" y="138" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">MAIN UNIT</text>
+<rect x="44" y="152" width="220" height="92" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="44" y="152" width="5" height="92" rx="2.5" fill="#334155" stroke="none" stroke-width="1.25"/>
+<text x="154.0" y="187.18" font-size="14" fill="#0F172A" font-weight="700" text-anchor="middle">V881M3-WB2</text>
+<text x="154.0" y="204.68" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">cameras · audio · IMU</text>
+<text x="154.0" y="220.05" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">Wi-Fi · USB</text>
+<rect x="44" y="256" width="220" height="84" rx="12" fill="#FFF7ED" stroke="none" stroke-width="1.25"/>
+<rect x="44" y="256" width="5" height="84" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="154.0" y="287.3075" font-size="13.5" fill="#8A4705" font-weight="700" text-anchor="middle">WQ7036AX</text>
+<text x="154.0" y="304.4325" font-size="10.4" fill="#8A4705" font-weight="400" text-anchor="middle">BLE · audio codec · power</text>
+<text x="154.0" y="319.5125" font-size="10.4" fill="#8A4705" font-weight="400" text-anchor="middle">expansion-slot power</text>
+<line x1="284" y1="200" x2="322.8" y2="200.0" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="330.0,200.0 321.0,196.2 321.0,203.8" fill="#2563EB"/>
+<line x1="284" y1="300" x2="322.8" y2="300.0" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="330.0,300.0 321.0,296.2 321.0,303.8" fill="#0F766E"/>
+<text x="307" y="190" font-size="10.8" fill="#1D4ED8" font-weight="700" text-anchor="middle">Vision port</text>
+<text x="307" y="290" font-size="10.8" fill="#115E59" font-weight="700" text-anchor="middle">General port</text>
+<rect x="330" y="110" width="606" height="110" rx="12" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.25"/>
+<rect x="348" y="124" width="180" height="82" rx="12" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.25"/>
+<rect x="348" y="124" width="5" height="82" rx="2.5" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="438.0" y="154.145" font-size="13" fill="#1D4ED8" font-weight="700" text-anchor="middle">Vision Module</text>
+<text x="438.0" y="171.09500000000003" font-size="10.4" fill="#1D4ED8" font-weight="400" text-anchor="middle">second camera + IMU</text>
+<text x="438.0" y="186.17500000000004" font-size="10.4" fill="#1D4ED8" font-weight="400" text-anchor="middle">stereo · depth-ready</text>
+<rect x="548" y="134" width="69.05600000000001" height="28" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="582.528" y="151.92" font-size="11.2" fill="#1D4ED8" font-weight="500" text-anchor="middle">Camera 1</text>
+<rect x="548" y="172" width="47.104" height="28" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="571.552" y="189.92" font-size="11.2" fill="#1D4ED8" font-weight="500" text-anchor="middle">IMU 1</text>
+<text x="700" y="150" font-size="11" fill="#1D4ED8" font-weight="600" text-anchor="start">MIPI CSI B</text>
+<text x="700" y="172" font-size="11" fill="#1D4ED8" font-weight="400" text-anchor="start">hot-pluggable</text>
+<rect x="330" y="240" width="606" height="120" rx="12" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.25"/>
+<rect x="348" y="254" width="180" height="92" rx="12" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.25"/>
+<rect x="348" y="254" width="5" height="92" rx="2.5" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="438.0" y="289.145" font-size="13" fill="#115E59" font-weight="700" text-anchor="middle">General Module</text>
+<text x="438.0" y="306.09499999999997" font-size="10.4" fill="#115E59" font-weight="400" text-anchor="middle">SAMD21 · 8 GPIO</text>
+<text x="438.0" y="321.17499999999995" font-size="10.4" fill="#115E59" font-weight="400" text-anchor="middle">4 ADC · 4 PWM · I2C</text>
+<rect x="540" y="254" width="180" height="92" rx="12" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.25"/>
+<rect x="540" y="254" width="5" height="92" rx="2.5" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="630.0" y="289.145" font-size="13" fill="#115E59" font-weight="700" text-anchor="middle">ToF module</text>
+<text x="630.0" y="306.09499999999997" font-size="10.4" fill="#115E59" font-weight="400" text-anchor="middle">VL53L9 · 54×42</text>
+<text x="630.0" y="321.17499999999995" font-size="10.4" fill="#115E59" font-weight="400" text-anchor="middle">depth + ranging</text>
+<rect x="732" y="254" width="186" height="92" rx="12" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.25"/>
+<rect x="732" y="254" width="5" height="92" rx="2.5" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="825.0" y="289.145" font-size="13" fill="#115E59" font-weight="700" text-anchor="middle">SD / custom</text>
+<text x="825.0" y="306.09499999999997" font-size="10.4" fill="#115E59" font-weight="400" text-anchor="middle">MIPI CSI B · I2C</text>
+<text x="825.0" y="321.17499999999995" font-size="10.4" fill="#115E59" font-weight="400" text-anchor="middle">SPI · GPIO</text>
+<text x="42" y="400" font-size="11.2" fill="#64748B" font-weight="400" text-anchor="start">Camera 1 and the ToF module share a MIPI path: they cannot stream at the same time.</text>
+<text x="42" y="422" font-size="11.2" fill="#64748B" font-weight="400" text-anchor="start">Every official module is full-stack open: hardware under CERN-OHL-W-2.0, software under Apache-2.0.</text>
+</svg>

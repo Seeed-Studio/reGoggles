@@ -1,0 +1,41 @@
+Subject: kernel: skip device_shutdown on RESTART; per-device shutdown trace
+
+Reboot hung probabilistically: the devices_kset walk in device_shutdown()
+either stalled in pm_runtime_barrier (RCU stall, no progress) or oopsed
+in kobject_get on a freed/reused device struct (fault address held string
+bytes; crash right after the i2c-4 walk entry). Either way init died and
+the board never reset.
+
+For RESTART the walk adds nothing - the machine reset that follows powers
+everything down. Skip it (halt/poweroff keep the full path). Also print
+each device name during the walk so a future shutdown-path hang names its
+culprit on serial.
+
+Bench 2026-11-18: 3/3 reboots complete cleanly on the patched kernel
+(previously ~1-in-3 hung or panicked).
+---
+--- a/kernel/linux-6.6-xuantie/kernel/reboot.c
++++ b/kernel/linux-6.6-xuantie/kernel/reboot.c
+@@ -83,7 +83,11 @@
+ 	blocking_notifier_call_chain(&reboot_notifier_list, SYS_RESTART, cmd);
+ 	system_state = SYSTEM_RESTART;
+ 	usermodehelper_disable();
+-	device_shutdown();
++	/* Skip device_shutdown on RESTART: the devices_kset walk both hangs
++	 * (pm_runtime_barrier) and oopses (use-after-free entry, kobject_get
++	 * on freed memory) probabilistically on this board; the machine reset
++	 * that follows powers everything down anyway. HALT/POWER_OFF keep the
++	 * full walk. */
+ }
+ 
+ /**
+--- a/kernel/linux-6.6-xuantie/drivers/base/core.c
++++ b/kernel/linux-6.6-xuantie/drivers/base/core.c
+@@ -5229,6 +5229,7 @@
+ 		list_del_init(&dev->kobj.entry);
+ 		spin_unlock(&devices_kset->list_lock);
+ 
++		pr_info("shutdown: %s\n", dev_name(dev));
+ 		/* hold lock to avoid race with probe/release */
+ 		if (parent)
+ 			device_lock(parent);

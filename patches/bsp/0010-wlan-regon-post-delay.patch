@@ -1,0 +1,41 @@
+diff -Nurp a/bsp/drivers/misc/sunxi-rf/sunxi-rfkill.h b/bsp/drivers/misc/sunxi-rf/sunxi-rfkill.h
+--- a/bsp/drivers/misc/sunxi-rf/sunxi-rfkill.h	2026-10-26 02:14:23.173526140 +0000
++++ b/bsp/drivers/misc/sunxi-rf/sunxi-rfkill.h	2026-10-26 02:14:23.207526968 +0000
+@@ -99,6 +99,7 @@ struct sunxi_wlan_platdata {
+ 
+ 	int gpio_wlan_regon;
+ 	bool gpio_wlan_regon_assert;
++	u32 regon_post_delay_ms;	/* settle after regon before SDIO scan */
+ 	int gpio_wlan_hostwake;
+ 	bool gpio_wlan_hostwake_assert;
+ 
+diff -Nurp a/bsp/drivers/misc/sunxi-rf/sunxi-wlan.c b/bsp/drivers/misc/sunxi-rf/sunxi-wlan.c
+--- a/bsp/drivers/misc/sunxi-rf/sunxi-wlan.c	2026-10-26 02:15:09.151656053 +0000
++++ b/bsp/drivers/misc/sunxi-rf/sunxi-wlan.c	2026-10-26 02:15:30.388185120 +0000
+@@ -159,6 +159,11 @@ static int sunxi_wlan_on(struct sunxi_wl
+ 		if (gpio_is_valid(data->gpio_wlan_regon)) {
+ 			mdelay(10);
+ 			gpio_set_value(data->gpio_wlan_regon, data->gpio_wlan_regon_assert);
++			/* AIC8800D80 needs settle time after regon before it
++			 * answers SDIO enumeration. DTS-tunable:
++			 * wlan-regon-post-delay-ms (default 120) */
++			if (data->regon_post_delay_ms)
++				msleep(data->regon_post_delay_ms);
+ 		}
+ 	} else {
+ 		if (gpio_is_valid(data->gpio_wlan_regon))
+@@ -373,8 +378,14 @@ int sunxi_wlan_init(struct platform_devi
+ #if (LINUX_VERSION_CODE > KERNEL_VERSION(6, 2, 0))
+ 		of_property_read_u32_index(np, "wlan_regon", 3, &config);
+ 		data->gpio_wlan_regon_assert = (config == GPIO_ACTIVE_LOW) ? 0 : 1;
++	of_property_read_u32(np, "wlan-regon-post-delay-ms",
++			     &data->regon_post_delay_ms);
++	data->regon_post_delay_ms = data->regon_post_delay_ms ?: 120;
+ #else
+ 		data->gpio_wlan_regon_assert = (config == OF_GPIO_ACTIVE_LOW) ? 0 : 1;
++	of_property_read_u32(np, "wlan-regon-post-delay-ms",
++			     &data->regon_post_delay_ms);
++	data->regon_post_delay_ms = data->regon_post_delay_ms ?: 120;
+ #endif
+ 		dev_info(dev, "wlan_regon gpio=%d assert=%d\n", data->gpio_wlan_regon, data->gpio_wlan_regon_assert);
+ 

@@ -1,0 +1,13 @@
+# Start or stop one camera stream (RTSP sink).
+uint8 cam             # 0 = built-in (right side), 1 = external module
+bool start
+uint32 width          # 0 = device default mode
+uint32 height         # 0 = device default mode
+uint32 fps            # 0 = device default
+uint32 bitrate        # bits/s; 0 = device default (4 Mbps)
+
+---
+bool ok
+string session_id
+string rtsp_url
+string error

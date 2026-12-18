@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="652" viewBox="0 0 960 652" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title>Exclusive resource ownership</title>
+<desc>Every exclusive resource has one authoritative owner. Callers request access through that owner, which checks and claims the resource in its serialized control path. Conflicts return HTTP 409 E_STATE.</desc>
+<defs>
+  <filter id="card-shadow" x="-12%" y="-12%" width="124%" height="132%">
+    <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+</defs>
+<rect width="960" height="652" rx="16" fill="#FFFFFF"/>
+<rect x="24" y="18" width="912" height="66" rx="12" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1.25"/>
+<text x="42" y="51" font-size="20" fill="#0F172A" font-weight="700" text-anchor="start">One owner per exclusive resource</text>
+<text x="42" y="70" font-size="12" fill="#64748B" font-weight="400" text-anchor="start">Owners serialize checks and claims. Other services ask the owner instead of coordinating with shared locks.</text>
+<text x="40" y="111" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">EXCLUSIVE RESOURCE</text>
+<text x="506" y="111" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">AUTHORITATIVE OWNER</text>
+<rect x="24" y="122" width="438" height="40" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.25"/>
+<rect x="24" y="122" width="5" height="40" rx="2.5" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="42" y="147" font-size="12.7" fill="#0F172A" font-weight="600" text-anchor="start">Capture session (one per device)</text>
+<rect x="486" y="122" width="450" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+<text x="502" y="147" font-size="12.4" fill="#334155" font-weight="500" text-anchor="start">regogglesd · capture orchestrator</text>
+<rect x="24" y="167" width="438" height="40" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.25"/>
+<rect x="24" y="167" width="5" height="40" rx="2.5" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<text x="42" y="192" font-size="12.7" fill="#0F172A" font-weight="600" text-anchor="start">Video recording (one camera set)</text>
+<rect x="486" y="167" width="450" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+<text x="502" y="192" font-size="12.4" fill="#334155" font-weight="500" text-anchor="start">camerad</text>
+<rect x="24" y="212" width="438" height="40" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.25"/>
+<rect x="24" y="212" width="5" height="40" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="42" y="237" font-size="12.7" fill="#0F172A" font-weight="600" text-anchor="start">Shared audio capture (hw:0,0)</text>
+<rect x="486" y="212" width="450" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+<text x="502" y="237" font-size="12.4" fill="#334155" font-weight="500" text-anchor="start">media-pipeline with video · audiod audio-only</text>
+<rect x="24" y="257" width="438" height="40" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.25"/>
+<rect x="24" y="257" width="5" height="40" rx="2.5" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="42" y="282" font-size="12.7" fill="#0F172A" font-weight="600" text-anchor="start">IMU live lease or recording (per IMU)</text>
+<rect x="486" y="257" width="450" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+<text x="502" y="282" font-size="12.4" fill="#334155" font-weight="500" text-anchor="start">sensord</text>
+<rect x="24" y="302" width="438" height="40" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.25"/>
+<rect x="24" y="302" width="5" height="40" rx="2.5" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="42" y="327" font-size="12.7" fill="#0F172A" font-weight="600" text-anchor="start">ToF live stream or recording</text>
+<rect x="486" y="302" width="450" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+<text x="502" y="327" font-size="12.4" fill="#334155" font-weight="500" text-anchor="start">tofd</text>
+<rect x="24" y="347" width="438" height="40" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.25"/>
+<rect x="24" y="347" width="5" height="40" rx="2.5" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="42" y="372" font-size="12.7" fill="#0F172A" font-weight="600" text-anchor="start">Wi-Fi scan · connection · hotspot</text>
+<rect x="486" y="347" width="450" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+<text x="502" y="372" font-size="12.4" fill="#334155" font-weight="500" text-anchor="start">sysd</text>
+<rect x="24" y="392" width="438" height="40" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.25"/>
+<rect x="24" y="392" width="5" height="40" rx="2.5" fill="#DC2626" stroke="none" stroke-width="1.25"/>
+<text x="42" y="417" font-size="12.7" fill="#0F172A" font-weight="600" text-anchor="start">Firmware install (board or companion)</text>
+<rect x="486" y="392" width="450" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+<text x="502" y="417" font-size="12.4" fill="#334155" font-weight="500" text-anchor="start">otad</text>
+<rect x="24" y="437" width="438" height="40" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.25"/>
+<rect x="24" y="437" width="5" height="40" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="42" y="462" font-size="12.7" fill="#0F172A" font-weight="600" text-anchor="start">Expansion power · Bluetooth pairing</text>
+<rect x="486" y="437" width="450" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+<text x="502" y="462" font-size="12.4" fill="#334155" font-weight="500" text-anchor="start">sysd through the companion driver</text>
+<rect x="24" y="482" width="438" height="40" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.25"/>
+<rect x="24" y="482" width="5" height="40" rx="2.5" fill="#334155" stroke="none" stroke-width="1.25"/>
+<text x="42" y="507" font-size="12.7" fill="#0F172A" font-weight="600" text-anchor="start">Input focus stack</text>
+<rect x="486" y="482" width="450" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+<text x="502" y="507" font-size="12.4" fill="#334155" font-weight="500" text-anchor="start">inputd</text>
+<rect x="24" y="527" width="438" height="40" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.25"/>
+<rect x="24" y="527" width="5" height="40" rx="2.5" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="42" y="552" font-size="12.7" fill="#0F172A" font-weight="600" text-anchor="start">Deleting an active capture session</text>
+<rect x="486" y="527" width="450" height="40" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+<text x="502" y="552" font-size="12.4" fill="#334155" font-weight="500" text-anchor="start">regogglesd · file library</text>
+<rect x="24" y="590" width="912" height="46" rx="12" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.25"/>
+<text x="42" y="611" font-size="12.4" fill="#1D4ED8" font-weight="700" text-anchor="start">Conflict path</text>
+<text x="126" y="611" font-size="12.1" fill="#1D4ED8" font-weight="500" text-anchor="start">request  →  owner checks and claims  →  ok, or HTTP 409 E_STATE</text>
+<text x="42" y="629" font-size="11.4" fill="#1D4ED8" font-weight="400" text-anchor="start">No cross-service file locks: the authoritative state stays inside the owning service.</text>
+</svg>

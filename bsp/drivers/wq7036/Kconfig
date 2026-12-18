@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# WQ7036AX companion-SoC driver configuration
+#
+menu "WQ7036AX companion-SoC driver"
+	depends on AW_BSP
+
+config REGOGGLES_WQ7036
+	tristate "reGoggles WQ7036AX companion-SoC driver"
+	depends on SERIAL_DEV_BUS
+	depends on INPUT
+	depends on SND_SOC
+	select INPUT_EVDEV
+	default n
+	help
+	  Driver for the Wuqi WQ7036AX companion SoC (audio/power/BT) found
+	  on reGoggles glasses, attached over a UART running the RG framed
+	  protocol. Exposes the WQ capabilities as standard Linux
+	  interfaces: keys via input, white LED via leds class, record and
+	  playback via an ASoC virtual codec that gates PCM open/close on
+	  the WQ audio stream command, and BT/OTA passthrough char devices.
+
+	  Say M to build as module (wq7036.ko).
+endmenu

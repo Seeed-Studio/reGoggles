@@ -1,0 +1,20 @@
+#!/bin/sh
+# webrtcd — WebRTC A/V service (libpeer). Plain-sh (busybox init).
+# No boot-time auto-start: the bench-era file/fifo playback sources are
+# retired; the live camera feed wiring (direct from the streaming host)
+# lands with the webrtc integration. Start manually when needed.
+DAEMON=/usr/sbin/regoggles-webrtcd
+
+case "$1" in
+start|boot)
+	echo "webrtcd: no live source wired yet, skip (manual start only)"
+	;;
+stop)
+	killall regoggles-webrtcd 2>/dev/null
+	;;
+restart)
+	"$0" stop
+	sleep 1
+	"$0" start
+	;;
+esac

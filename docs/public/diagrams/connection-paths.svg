@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title>Connection paths to reGoggles</title>
+<desc>A client reaches the device over USB NCM with adb, Wi-Fi hotspot or client mode, or the BLE pipe. Control uses HTTP and WebSocket on the device network; preview uses RTSP or WebRTC.</desc>
+<defs>
+  <filter id="card-shadow" x="-12%" y="-12%" width="124%" height="132%">
+    <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+</defs>
+<rect width="960" height="470" rx="16" fill="#FFFFFF"/>
+<text x="42" y="44" font-size="20" fill="#0F172A" font-weight="700" text-anchor="start">Connecting to the device</text>
+<text x="42" y="66" font-size="12" fill="#64748B" font-weight="400" text-anchor="start">USB, Wi-Fi, and Bluetooth all reach the same API; streaming takes a separate media path.</text>
+<rect x="24" y="96" width="300" height="94" rx="12" fill="#EFF6FF" stroke="none" stroke-width="1.25"/>
+<rect x="24" y="96" width="5" height="94" rx="2.5" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="42" y="123.67750000000001" font-size="15.5" fill="#1D4ED8" font-weight="700" text-anchor="start">USB Type-C</text>
+<text x="42" y="142.3025" font-size="11.2" fill="#1D4ED8" font-weight="400" text-anchor="start">CDC NCM  Ａ  192.168.9.1 / .2</text>
+<text x="42" y="158.54250000000002" font-size="11.2" fill="#1D4ED8" font-weight="400" text-anchor="start">adb debugging (default on)</text>
+<text x="42" y="174.7825" font-size="11.2" fill="#1D4ED8" font-weight="400" text-anchor="start">same port, no switch</text>
+<line x1="324" y1="143" x2="392.8" y2="143.0" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="400.0,143.0 391.0,139.2 391.0,146.8" fill="#2563EB"/>
+<rect x="24" y="208" width="300" height="94" rx="12" fill="#ECFDF3" stroke="none" stroke-width="1.25"/>
+<rect x="24" y="208" width="5" height="94" rx="2.5" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="42" y="235.6775" font-size="15.5" fill="#216E2C" font-weight="700" text-anchor="start">Wi-Fi</text>
+<text x="42" y="254.3025" font-size="11.2" fill="#216E2C" font-weight="400" text-anchor="start">Hotspot or client mode</text>
+<text x="42" y="270.5425" font-size="11.2" fill="#216E2C" font-weight="400" text-anchor="start">mDNS _regoggles._tcp.local</text>
+<text x="42" y="286.7825" font-size="11.2" fill="#216E2C" font-weight="400" text-anchor="start">same address as the hotspot</text>
+<line x1="324" y1="255" x2="392.8" y2="255.0" stroke="#2E8B3A" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="400.0,255.0 391.0,251.2 391.0,258.8" fill="#2E8B3A"/>
+<rect x="24" y="320" width="300" height="94" rx="12" fill="#FFF7ED" stroke="none" stroke-width="1.25"/>
+<rect x="24" y="320" width="5" height="94" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="42" y="347.6775" font-size="15.5" fill="#8A4705" font-weight="700" text-anchor="start">Bluetooth LE</text>
+<text x="42" y="366.3025" font-size="11.2" fill="#8A4705" font-weight="400" text-anchor="start">Paired link, no IP needed</text>
+<text x="42" y="382.5425" font-size="11.2" fill="#8A4705" font-weight="400" text-anchor="start">same /v1/call envelope</text>
+<text x="42" y="398.7825" font-size="11.2" fill="#8A4705" font-weight="400" text-anchor="start">events over bt.events</text>
+<line x1="324" y1="367" x2="392.8" y2="367.0" stroke="#C2670A" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="400.0,367.0 391.0,363.2 391.0,370.8" fill="#C2670A"/>
+<rect x="400" y="96" width="256" height="318" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25" filter="url(#card-shadow)"/>
+<text x="418" y="122" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">DEVICE</text>
+<text x="418" y="154" font-size="22" fill="#0F172A" font-weight="700" text-anchor="start">reGoggles</text>
+<text x="418" y="176" font-size="12.5" fill="#1D4ED8" font-weight="600" text-anchor="start">regogglesd :80</text>
+<rect x="418" y="192" width="95.21" height="30" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+<text x="465.605" y="211.025" font-size="11.5" fill="#0F172A" font-weight="500" text-anchor="middle">HTTP /v1/call</text>
+<rect x="418" y="234" width="140.29" height="30" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+<text x="488.145" y="253.025" font-size="11.5" fill="#0F172A" font-weight="500" text-anchor="middle">WebSocket /v1/events</text>
+<rect x="418" y="276" width="154.77999999999997" height="30" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+<text x="495.39" y="295.025" font-size="11.5" fill="#0F172A" font-weight="500" text-anchor="middle">REST /v1/files · /v1/ota</text>
+<rect x="418" y="318" width="101.88000000000001" height="30" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+<text x="468.94" y="337.025" font-size="11.5" fill="#0F172A" font-weight="500" text-anchor="middle">WEBRTC · RTSP</text>
+<rect x="418" y="360" width="128.55999999999997" height="30" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+<text x="482.28" y="379.025" font-size="11.5" fill="#0F172A" font-weight="500" text-anchor="middle">BLE pipe (same API)</text>
+<line x1="656" y1="180" x2="708.8" y2="180.0" stroke="#2563EB" stroke-width="1.7" stroke-linecap="round"/>
+<polygon points="716.0,180.0 707.0,176.2 707.0,183.8" fill="#2563EB"/>
+<line x1="656" y1="300" x2="708.8" y2="300.0" stroke="#7C3AED" stroke-width="1.7" stroke-linecap="round"/>
+<polygon points="716.0,300.0 707.0,296.2 707.0,303.8" fill="#7C3AED"/>
+<rect x="716" y="132" width="220" height="96" rx="12" fill="#EFF6FF" stroke="none" stroke-width="1.25"/>
+<rect x="716" y="132" width="5" height="96" rx="2.5" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="826.0" y="168.4725" font-size="14.5" fill="#1D4ED8" font-weight="700" text-anchor="middle">Control</text>
+<text x="826.0" y="186.7475" font-size="11.2" fill="#1D4ED8" font-weight="400" text-anchor="middle">calls, events, files, OTA</text>
+<text x="826.0" y="202.9875" font-size="11.2" fill="#1D4ED8" font-weight="400" text-anchor="middle">console and SDK use this path</text>
+<rect x="716" y="252" width="220" height="96" rx="12" fill="#F5F3FF" stroke="none" stroke-width="1.25"/>
+<rect x="716" y="252" width="5" height="96" rx="2.5" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<text x="826.0" y="288.4725" font-size="14.5" fill="#5B21B6" font-weight="700" text-anchor="middle">Media</text>
+<text x="826.0" y="306.7475" font-size="11.2" fill="#5B21B6" font-weight="400" text-anchor="middle">camera preview, audio, IMU</text>
+<text x="826.0" y="322.9875" font-size="11.2" fill="#5B21B6" font-weight="400" text-anchor="middle">separate from the gateway</text>
+<text x="42" y="448" font-size="11" fill="#94A3B8" font-weight="400" text-anchor="start">The device has no RTC: clients set the clock with sys.time.set, and capture sessions store their anchor.</text>
+</svg>

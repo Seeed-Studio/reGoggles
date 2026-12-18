@@ -1,0 +1,25 @@
+From: reGoggles 2026-11-05
+Subject: [PATCH] riscv: do not force SWIOTLB under MMU
+
+GeneralPatch1 added "select SWIOTLB if MMU", which enables software IOMLB
+bouncing on rv64. The sunxi TWI drv (packet) engine does its own hardware
+DMA via TWI_DRV_DMA_CFG + dmaengine; with SWIOTLB active every drv-mode
+transfer times out ("xfer timeout", "Timeout when sending 9th SCL clk")
+while the legacy engine mode and the pre-GP1 lp64d builds (no SWIOTLB,
+same driver) work. Make SWIOTLB optional so bsp_defconfig can disable it.
+
+--- a/kernel/linux-6.6-xuantie/arch/riscv/Kconfig	2026-11-05 06:14:22.785614131 +0000
++++ b/kernel/linux-6.6-xuantie/arch/riscv/Kconfig	2026-11-05 06:14:22.821615096 +0000
+@@ -347,7 +347,11 @@
+ 	bool "RV64I"
+ 	select 64BIT
+ 	select ARCH_SUPPORTS_INT128 if CC_HAS_INT128
+-	select SWIOTLB if MMU
++	# SWIOTLB forced here (GeneralPatch1) breaks the TWI drv engine's
++	# hardware DMA on rv64 (board-proven: with SWIOTLB=y every drv xfer
++	# times out; the pre-GP1 lp64d builds with no SWIOTLB streamed fine).
++	# Make it optional; regoggles disables it in bsp_defconfig.
++	# select SWIOTLB if MMU
+ 
+ config ARCH_RV64ILP32
+ 	bool "RV64ILP32"

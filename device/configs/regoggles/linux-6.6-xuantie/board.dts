@@ -1,0 +1,1334 @@
+// SPDX-License-Identifier: (GPL-2.0+ or MIT)
+/*
+ * reGoggles goggles (EVT2 hardware, no display)
+ * Minimal kernel device tree - Step 0: boot to login only
+ * Sensors, GPIO expander, IMU will be added incrementally.
+ */
+
+/dts-v1/;
+
+#include "sun252iw1p1.dtsi"
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/clock/sun252iw1-ccu.h>
+
+/{
+	board = "V861", "V861-REGOGGLES";
+	compatible = "allwinner,sun252iw1p1", "riscv,sun252iw1p1";
+	aliases {
+		/* Pin the i2c adapter numbers the VIN camera work (twi_cci_id)
+		 * and the sensor drivers rely on. EVT2 topology (2026-09 netlist
+		 * census): TWI1 = cameras + extension module (shared, no mux),
+		 * TWI2 = IMU1 (FPC1 U5) + IMU2 (POWER U2). */
+		i2c1 = &twi1;
+		i2c2 = &twi2;
+		/* camera-2 forward bus: the py32-i2c-bridge adapter registers
+		 * dynamically; this alias pins its number (Allwinner VIN finds
+		 * adapters BY NUMBER via sensorN_twi_cci_id). TWI3 is disabled
+		 * on EVT2, so i2c3 is free; move the alias if that changes. */
+		i2c3 = &py32_bridge;
+	};
+
+	chosen {
+		bootargs = "earlyprintk=sunxi-uart,0x02500000 clk_ignore_unused console=ttyS0,115200 loglevel=4 root=/dev/mmcblk0p6 rootwait init=/init cma=8M coherent_pool=256K boot_type=2 gpt=1 rootfstype=squashfs";
+	};
+
+	standby_param: standby_param {
+		compatible = "allwinner,sun252iw1-standby-param";
+		pwrctl_type = "PL5";
+		standby_dram_param = <&dram>;
+		memory-region = <&standby_param_reserved>;
+		status = "okay";
+	};
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0x00000000 0x40000000 0x00000000 0x08000000>;
+	};
+
+	reg_vdd_cpu: vdd-cpu {
+		compatible = "regulator-fixed";
+		regulator-name = "vdd_cpu";
+		regulator-min-microvolt = <980000>;
+		regulator-max-microvolt = <980000>;
+		regulator-always-on;
+		regulator-boot-on;
+		status = "okay";
+	};
+
+	reserved-memory {
+		standby_param_reserved: standby_param@40fc0000 {
+			reg = <0x0 0x40fc0000 0x0 0x200>;
+			no-map;
+		};
+
+		e907_dram_reserved: e907_dram@41000000 {
+			reg = <0x0 0x41000000 0x0 0x200000>;
+			no-map;
+		};
+
+		rv_vdev0buffer: vdev0buffer@41200000 {
+			compatible = "shared-dma-pool";
+			reg = <0x0 0x41200000 0x0 0x40000>;
+			no-map;
+		};
+
+		rv_vdev0vring0: vdev0vring0@41240000 {
+			reg = <0x0 0x41240000 0x0 0x2000>;
+			no-map;
+		};
+
+		rv_vdev0vring1: vdev0vring1@41242000 {
+			reg = <0x0 0x41242000 0x0 0x2000>;
+			no-map;
+		};
+
+		e907_rpbuf_reserved: e907_rpbuf@41244000 {
+			compatible = "shared-dma-pool";
+			reg = <0x0 0x41244000 0x0 0x80000>;
+			no-map;
+		};
+
+		e907_share_irq_table: share_irq_table@412c4000 {
+			reg = <0x0 0x412c4000 0x0 0x2000>;
+			no-map;
+		};
+
+		e907_mem_fw: e907_mem_fw@42400000 {
+			reg = <0x0 0x42400000 0x0 0x100000>;
+		};
+
+
+		/* Media size-pool DMA heap backing
+		 * /dev/dma_heap/size_pool. Consumers: AWNN NPU runtime
+		 * (yolov5s needs 22.9MB total NPU memory; CMA fallback is
+		 * not NPU-reachable) AND the VIN/MPP VI frame buffers —
+		 * CONFIG_VIN_USE_ION_SIZE_POOL_HEAP routes VI allocations
+		 * here (tuned to 36MB: dual-cam ISP without NPU (was 50MB vendor-proven with NPU); the old
+		 * project ran cma=8M with this pool doing all media work).
+		 * Allocations above `thrs` come from here, below fall back
+		 * to CMA. `sizes` is in KB and must fit inside size_pool_mem. */
+		size_pool_mem: size_pool_mem@0{
+			/* 40MB: dual VENC-online uses 31MB; offline peak 38MB still fits. */
+			size = <0x0 0x2800000>;
+		};
+
+		/* The old isp_dram guard here is GONE: its "delete = TDM width-0
+		 * storm" verdict was collateral of the storm mechanism fixed by
+		 * patches 0024/0025 (bring-up grace + late capture). Verified
+		 * deleted on 2026-11-18: dual streams clean, MemTotal +4MB. */
+	};
+
+	/* AMP share-interrupt table registration (2026-12-04 bring-up fix):
+	 * without this node the sunxi_share_resource_init driver registers no
+	 * e907 arch, never stamps READY_TAG into e907_share_irq_table, and the
+	 * E907 firmware aborts openamp_share_irq_init ("invalid tag ... should
+	 * be 0x52454459", ret=-14) — the TWI drv (packet) engine then never
+	 * comes up and TWI1 is dead for every device (samd21/py32/cameras/
+	 * EEPROMs all NAK). Same node as bga_perf1/aiglass_sc1770v. */
+	reserved-irq {
+		share-e907 {
+			arch-name = "e907";
+			memory-region = <&e907_share_irq_table>;
+			/* defined by sun252iw1-share-irq-dt.h */
+			share-irq =
+				<1    0x1    E907_PA_IRQ_NUM    C907_PA_IRQ_NUM    0x00000000>,
+				<3    0x3    E907_PC_IRQ_NUM    C907_PC_IRQ_NUM    0x00000000>,
+				<4    0x4    E907_PD_IRQ_NUM    C907_PD_IRQ_NUM    0x00000000>,
+				<5    0x5    E907_PE_IRQ_NUM    C907_PE_IRQ_NUM    0x00000000>,
+				<6    0x6    E907_PF_IRQ_NUM    C907_PF_IRQ_NUM    0x00000000>,
+				<7    0x7    E907_PG_IRQ_NUM    C907_PG_IRQ_NUM    0x00000000>,
+				<8    0x8    E907_PH_IRQ_NUM    C907_PH_IRQ_NUM    0x00000000>,
+				<9    0x9    E907_PI_IRQ_NUM    C907_PI_IRQ_NUM    0x00000000>,
+				<12   0xc    E907_PL_IRQ_NUM    C907_PL_IRQ_NUM    0x00000000>;
+		};
+	};
+
+	size_pool@0 {
+		compatible = "allwinner,sunxi-size-pool-dma";
+		memory = <&size_pool_mem>;
+		thrs = <128>;
+		sizes = <0 40960>;
+		fall_to_big_pool = <1>;
+	};
+
+	meta_param: meta_param@0 {
+		compatible = "allwinner,meta-param";
+		sensor_count = <2>;
+		sensor0 = <0 8>;
+		sensor1 = <1 8>;
+		partition_name = "/dev/mmcblk0p4";
+		status = "okay";
+	};
+
+	pm_msgbox:pm_msgbox@1 {
+		compatible = "allwinner,sun252iw1-pm-msgbox";
+		mboxes = <&msgbox 2>;
+		mbox-names = "pm-msgbox";
+		status = "okay";
+	};
+};
+
+&dram {
+	dram_para00 = <1056>;
+	dram_para01 = <3>;
+	dram_para02 = <0x7b6bfb>;
+	dram_para03 = <0x1>;
+	dram_para04 = <0x000010d2>;
+	dram_para05 = <0x00000000>;
+	dram_para06 = <0x1c70>;
+	dram_para07 = <0x2>;
+	dram_para08 = <0x18>;
+	dram_para09 = <0x0>;
+	dram_para10 = <0x004A2195>;
+	dram_para11 = <0x02423190>;
+	dram_para12 = <0x0008B061>;
+	dram_para13 = <0xB4787896>;
+	dram_para14 = <0x0>;
+	dram_para15 = <0x48484848>;
+	dram_para16 = <0x48>;
+	dram_para17 = <0x1621121e>;
+	dram_para18 = <0x0>;
+	dram_para19 = <0x0>;
+	dram_para20 = <0x0>;
+	dram_para21 = <0x00460000>;
+	dram_para22 = <0x00000055>;
+	dram_para23 = <0x340C0500>;
+};
+
+&cpu0 {
+	cpu-supply = <&reg_vdd_cpu>;
+};
+
+&ve {
+	ve-supply = <&reg_vdd_cpu>;
+};
+
+&pio {
+	uart1_pins_active: uart1_pins@0 {
+		pins = "PG4", "PG5", "PG6", "PG7";
+		function = "uart1";
+	};
+
+	uart1_pins_sleep: uart1_pins@1 {
+		pins = "PG4", "PG5", "PG6", "PG7";
+		function = "io_disabled";
+	};
+
+	/* I2S0 pinctrl - PH7-PH10, function 6, for WQ7036AX BT audio */
+	i2s0_pins_bclk: i2s0@0 {
+		pins = "PH7";
+		function = "i2s0_bclk";
+		allwinner,drive = <1>;
+		bias-disable;
+	};
+
+	i2s0_pins_lrck: i2s0@1 {
+		pins = "PH8";
+		function = "i2s0_lrck";
+		allwinner,drive = <1>;
+		bias-disable;
+	};
+
+	i2s0_pins_din0: i2s0@2 {
+		pins = "PH9";
+		function = "i2s0_din0";
+		allwinner,drive = <1>;
+		bias-disable;
+	};
+
+	i2s0_pins_dout0: i2s0@3 {
+		pins = "PH10";
+		function = "i2s0_dout0";
+		allwinner,drive = <1>;
+		bias-disable;
+	};
+
+	i2s0_pins_sleep: i2s0@4 {
+		pins = "PH7", "PH8", "PH9", "PH10";
+		function = "io_disabled";
+		allwinner,drive = <1>;
+		bias-disable;
+	};
+
+	uart3_pins_active: uart3_pins@0 {
+		pins = "PH0", "PH1";
+		function = "uart3";
+	};
+
+	uart3_pins_sleep: uart3_pins@1 {
+		pins = "PH0", "PH1";
+		function = "io_disabled";
+	};
+
+	twi0_pins_default: twi0@0 {
+		pins = "PD20", "PD21";
+		function = "twi0";
+		bias-pull-up;
+		allwinner,drive = <0>;
+	};
+
+	twi0_pins_sleep: twi0@1 {
+		pins = "PD20", "PD21";
+		function = "gpio_in";
+	};
+
+	twi1_pins_default: twi1@0 {
+		pins = "PA15", "PA16";
+		function = "twi1";
+		bias-pull-up;
+		allwinner,drive = <2>;	/* SI: 30mA — camera2 path (FPC hop +
+					 * adapter) showed address-bit
+					 * corruption at drive 0 (bench
+					 * 2026-10-15: 0x50 read as 0x58) */
+	};
+
+	twi1_pins_sleep: twi1@1 {
+		pins = "PA15", "PA16";
+		function = "gpio_in";
+	};
+
+	twi2_pins_default: twi2@0 {
+		pins = "PD20", "PD21";
+		function = "twi2";
+		bias-disable;
+	};
+
+	twi2_pins_sleep: twi2@1 {
+		pins = "PD20", "PD21";
+		function = "gpio_in";
+	};
+
+	/* Green LED dimming: PH15 alt function 8 = pwm_15. The LED sinks
+	 * (anode on VCC33-STB), so the sleep state the PWM driver selects
+	 * on every off must hold the pin HIGH: a pull-down leaves a few uA
+	 * through the LED, visible on some units. */
+	pwm0_15_pins_active: pwm0_15@0 {
+		pins = "PH15";
+		function = "pwm_15";
+	};
+
+	pwm0_15_pins_sleep: pwm0_15@1 {
+		pins = "PH15";
+		function = "io_disabled";
+		bias-pull-up;
+	};
+
+	/* UART2 console to WQ7036 (OTA link, /dev/ttyS2 @1.5Mbps) */
+	uart2_pins_active: uart2@0 {
+		pins = "PD18", "PD19";
+		function = "uart2";
+	};
+
+	uart2_pins_sleep: uart2@1 {
+		pins = "PD18", "PD19";
+		function = "io_disabled";
+	};
+
+	/* SDIO (WiFi AIC8800) */
+	sdc1_pins_a: sdc1@0 {
+		pins = "PE0", "PE1", "PE2", "PE3", "PE4", "PE5";
+		function = "sdc1";
+		drive-strength = <30>;
+		bias-pull-up;
+	};
+
+	sdc1_pins_b: sdc1@1 {
+		pins = "PE0", "PE1", "PE2", "PE3", "PE4", "PE5";
+		function = "gpio_in";
+	};
+};
+
+&rtc_pio {
+	r_twi0_pins_default: twi0@0 {
+		pins = "PL5", "PL6";
+		function = "s_twi0";
+		bias-pull-up;
+		allwinner,drive = <0>;
+	};
+
+	r_twi0_pins_sleep: twi0@1 {
+		pins = "PL5", "PL6";
+		function = "gpio_in";
+	};
+
+	uart0_pins_active: uart0_pins@0 {
+		pins = "PL3", "PL4";
+		function = "s_uart0";
+	};
+
+	uart0_pins_sleep: uart0_pins@1 {
+		pins = "PL3", "PL4";
+		function = "io_disabled";
+	};
+
+	pmu_ext_irq: pmu_ext_irq@0 {
+		pins = "PL5";
+		function = "gpio_in";
+		bias-pull-up;
+	};
+};
+
+&soc {
+	auto_print@54321 {
+		reg = <0x0 0x54321 0x0 0x0>;
+		device_type = "auto_print";
+		status = "okay";
+	};
+};
+
+&wakeup_io {
+	status = "disabled";
+	reg = <0x0 0X07090250 0x0 0X1000>;
+	wakeup_pins {
+		wakeup_pin1:wakeup-pin@1 {
+			gpio_info = <&rtc_pio PL 1 GPIO_ACTIVE_HIGH>;
+			edge_mode = "positive";
+			clk_src = <0>;
+			debounce_us = <50000>;
+			wakeup-source;
+		};
+	};
+};
+
+/* UART0 = console (PL3/PL4 via rtc_pio) */
+&uart0 {
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&uart0_pins_active>;
+	pinctrl-1 = <&uart0_pins_sleep>;
+	status = "okay";
+};
+
+&uart1 {
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&uart1_pins_active>;
+	pinctrl-1 = <&uart1_pins_sleep>;
+	status = "disabled";
+};
+
+&uart3 {
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&uart3_pins_active>;
+	pinctrl-1 = <&uart3_pins_sleep>;
+	uart3_type = <2>;
+	status = "disabled";
+};
+
+/* Thermal trips: the over-temperature policy is sysd's (thermal.c), which
+ * writes the first two while it runs — the CPUs are clamped from 70 °C,
+ * the plateau the approved streaming configurations settle at (both
+ * cameras at 720p or one at 2K over Wi-Fi: SoC about 70 °C, shell about
+ * 38 °C), whatever the policy's own thresholds are. The kernel powers off
+ * at 85 °C; the policy powers the board off with a warning a little
+ * before that. The SoC dtsi had 70 / 90 / 110. */
+&cpu_threshold { temperature = <70000>; };
+&cpu_target { temperature = <70000>; };
+&cpu_crit { temperature = <85000>; };
+
+&npu_threshold { temperature = <70000>; };
+&npu_target { temperature = <70000>; };
+&npu_crit { temperature = <85000>; };
+
+&ve_threshold { temperature = <70000>; };
+&ve_target { temperature = <70000>; };
+&ve_crit { temperature = <85000>; };
+
+/* SD card */
+&sdc0 {
+	bus-width = <4>;
+	cd-gpios = <&pio PF 6 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+	cd-used-24M;
+	cd-set-debounce = <0x1>;
+	cap-sd-highspeed;
+	sd-uhs-sdr50;
+	sd-uhs-ddr50;
+	sd-uhs-sdr104;
+	no-sdio;
+	no-mmc;
+	sunxi-power-save-mode;
+	max-frequency = <150000000>;
+	ctl-spec-caps = <0x428>;
+	deferred-device;
+	req-page-count = <1>;
+	/* No SD card slot on this board (main netlist has none) — keep the
+	 * controller off so boot skips card-detection entirely. */
+	status = "disabled";
+};
+
+/* eMMC */
+&sdc2 {
+	non-removable;
+	bus-width = <8>;
+	mmc-ddr-1_8v;
+	mmc-hs200-1_8v;
+	mmc-hs400-1_8v;
+	no-sdio;
+	no-sd;
+	ctl-spec-caps = <0x328>;
+	cap-mmc-highspeed;
+	sunxi-dis-signal-vol-sw;
+	mmc-bootpart-noacc;
+	cqe-on;
+	ctl-cmdq-md = <0x2>;
+	max-frequency = <150000000>;
+	status = "okay";
+};
+
+/* SDIO WiFi (AIC8800) */
+&sdc1 {
+	bus-width = <4>;
+	no-mmc;
+	no-sd;
+	cap-sd-highspeed;
+	sd-uhs-sdr25;
+	sd-uhs-sdr50;
+	sd-uhs-ddr50;
+	sd-uhs-sdr104;
+	sunxi-dis-signal-vol-sw;
+	cap-sdio-irq;
+	keep-power-in-suspend;
+	ignore-pm-notify;
+	max-frequency = <150000000>;
+	ctl-spec-caps = <0x428>;
+	deferred-device;
+	/* WiFi step (2026-11-06): enabled for the AIC8800 on SDIO. The old
+	 * disable was only because nothing powered the core back then —
+	 * rfkill wlan_regon (PD2, see the rfkill wlan node below) drives
+	 * PWR-WF before the sdc1 scan. Legacy evt2 runs this same node
+	 * board-verified (driver kmod-net-aic8800 + firmware in the image). */
+	status = "okay";
+};
+
+/* E907 RTOS coprocessor - disabled for now (no VIN sensor via RTOS).
+ * fw-partitions is the FALLBACK list (tried in order when the kernel
+ * command line carries no amp_part= override); U-Boot passes
+ * amp_part=${riscv_partition} via setargs_mmc so the firmware always
+ * comes from the ACTIVE A/B slot. */
+&e907_rproc {
+	firmware-name = "amp_rv0.bin";
+	mboxes = <&msgbox 0>, <&msgbox 2>;
+	mbox-names = "arm-kick", "arm-standby";
+	#auto-boot;
+	skip-shutdown;
+	fw-region = <&e907_mem_fw>;
+	memory-region = <&e907_dram_reserved>, <&rv_vdev0buffer>, <&rv_vdev0vring0>, <&rv_vdev0vring1>, <&e907_share_irq_table>;
+	fw-partitions = "riscv0", "riscv0-r";
+	memory-mappings =
+			< 0x40000000       0xBfffffff    0x40000000 >;
+	stop-record-reg = <0x4a00020c>;
+	share-irq = "e907";
+	status = "disabled";
+
+	rproc_wdt: rproc_wdt@0 {
+		timeout_ms = <6000>;
+		try_times = <3>;
+		reset_type = <0x2>;
+		panic_on_timeout = <0>;
+		status = "okay";
+	};
+};
+
+&msgbox {
+	status = "okay";
+};
+
+&hwspinlock {
+	status = "okay";
+};
+
+/* USB gadget (adb) */
+&usbc0 {
+	device_type = "usbc0";
+	usb_port_type = <0>;
+	usb_detect_type = <0>;
+	usb_detect_mode = <0>;
+	usb_id_gpio = <&pio PH 2 GPIO_ACTIVE_HIGH>;
+	usb_wakeup_suspend = <0>;
+	deferred-device;
+	status = "okay";
+};
+
+&udc {
+	deferred-device;
+	status = "okay";
+};
+
+&ehci0 {
+	deferred-device;
+	status = "okay";
+};
+
+&ohci0 {
+	deferred-device;
+	status = "okay";
+};
+
+/* TWI buses - pinctrl defined, devices added in later steps */
+&twi0 {
+	clock-frequency = <400000>;
+	pinctrl-0 = <&twi0_pins_default>;
+	pinctrl-1 = <&twi0_pins_sleep>;
+	pinctrl-names = "default", "sleep";
+	twi_drv_used = <1>;
+	status = "disabled";
+};
+
+/* Camera control GPIOs (EVT2 2026-09 netlist census, ref/hardware):
+ *   MIPI_RST_C1  -> PD1 @C12 (10K pull-up R663 to IOVDD_CSI)
+ *   PWDNB_C1     -> PD3 @B10 (R667 100K to GND + R664 100K to IOVDD_CSI)
+ *   MIPI_RST_C2  -> PD4 @B13 (10K pull-up R668)
+ *   PWDNB_C2     -> PD5 @A13 (R670 100K GND + R669 100K IOVDD_CSI)
+ *   MIPI mux control: PD6 @C10 + PL0 @C6 -> extension seat (FPC1 U7) ->
+ *     Module2 adapter U50: PL0 = MIPI-SW-OE (TMUX646 U48 A5, 10K pull-up =
+ *     disabled idle), PD6 = MIPI-SW-SEL (U48 A6, 10K pull-up = Port B =
+ *     TOF/extension; LOW = camera-2).
+ *   WiFi power: PD2 @A11 on net PWR-WF (shorted to the dedicated PWR_WF
+ *     ball H2), active-high, R123 10K pull-down — drive high to power the
+ *     integrated AIC8800D80 core.
+ * Cameras + extension module share TWI1 (PA15/PA16, no I2C mux on EVT2);
+ * IMUs sit on TWI2 (PD20/PD21). */
+
+&twi1 {
+	clock-frequency = <400000>;	/* back to 400K per operator (2026-10-15) — the
+					 * camera2 path flipped an address
+					 * bit at 400K (bench 2026-10-15) */
+	/* DRV mode (packet engine at +0x200) WORKS on rv64 — board-proven
+	 * 2026-11-17: bus1 (this controller, 2502400.twi) stayed in drv mode
+	 * throughout and reads the cam1 EEPROM @0x50 "ROCKCHIP" header +
+	 * calibration tables byte-stable; the PY32 fwd segment (i2c3) matches
+	 * it byte-for-byte. The old "drv broken / every xfer times out" note
+	 * was a MISDIAGNOSIS: the module EEPROMs are AT24C64 (2-byte address),
+	 * and 1-byte offset writes latched only the high address byte so the
+	 * pointer drifted — that looked like controller failure but was an
+	 * addressing error in the test tool. Keep drv. (An earlier "fix" that
+	 * echoed 2502800.twi/twi_mode hit twi2/IMU, not this bus — irrelevant.)
+	 * Hot-switch: .../2502400.twi/twi_mode (0=engine, 1=drv). */
+	twi_drv_used = <1>;	/* drv mode verified good on rv64 (2026-11-17) */
+	pinctrl-0 = <&twi1_pins_default>;
+	pinctrl-1 = <&twi1_pins_sleep>;
+	pinctrl-names = "default", "sleep";
+	status = "okay";
+
+	/* MODULE2 SAMD21 IO bridge (U7): 8 GPIO / 4 PWM / 4 ADC + the v2.1
+	 * downstream I2C forward block behind one I2C slave, 7-bit 0x21.
+	 * Shares the bus with camera-1 (0x10). Present whenever the extension
+	 * module is seated; the driver probes ID/VERSION before it registers
+	 * any gpio/pwm/iio device, so an unseated module degrades to a failed
+	 * probe instead of phantom lines.
+	 * Protocol: mcu/samd21-bridge (SPEC v2.1). */
+	samd21_ioexp: samd21-bridge@21 {
+		compatible = "regoggles,samd21-bridge";
+		reg = <0x21>;
+		/* Interrupt aggregation (v2.3): the IO module's PA15 reaches
+		 * the V881 on PH6 through the module's level shifter — the same
+		 * pad the ToF seat uses (slot 2 seats one or the other). PA15
+		 * idles high and is held low while any source bit is pending,
+		 * so PH6 is a level-low interrupt. Children use two cells:
+		 * <line flags>, line 0..7 = GPIO0..7. */
+		interrupt-parent = <&pio>;
+		interrupts = <PH 6 IRQ_TYPE_LEVEL_LOW>;
+		interrupt-controller;
+		#interrupt-cells = <2>;
+	};
+
+	/* EVT2 (2026-09 census): NO i2c mux — camera-1 (FPC1 U4), camera-2
+	 * (POWER U3, via the FPC1-J1->POWER-J3 hop) and the extension module
+	 * (FPC1 U7) all hang directly on this bus (2K pulls R665/R666 to
+	 * IOVDD_CSI). The EVT1-mod bench TCA9548A does not exist here.
+	 * Two SC1220IOT at the same 7-bit 0x10 clash — camera-2 now sits
+	 * BEHIND the PY32F031 bridge below (its local segment is a separate
+	 * bus; the sensor keeps native 0x10 there). */
+
+	/* PY32F031 camera-2 I2C forward bridge: SAMD21-v2.1-style FWD mailbox
+	 * (fw >= 0x30, mcu/py32-i2c-proxy). Driver registers an i2c adapter
+	 * for the local segment — pinned to i2c3 by the alias above; the
+	 * camera-2 sensor DT seat uses twi_cci_id = <3>. */
+	py32_bridge: py32-i2c-bridge@11 {
+		compatible = "regoggles,py32-i2c-bridge";
+		reg = <0x11>;
+	};
+
+	/* EVT2 has no SY6974B charger (no battery; USB input protection is the
+	 * TPS25200 eFuse on the POWER board) and no TCA9539 GPIO expander. */
+};
+
+&twi3 {
+	clock-frequency = <400000>;
+	twi_drv_used = <1>;
+	status = "disabled";
+};
+
+/* TWI2 - IMU1 (body) + IMU2 (Camera-2 visual-extension module) */
+&twi2 {
+	clock-frequency = <400000>;
+	pinctrl-0 = <&twi2_pins_default>;
+	pinctrl-1 = <&twi2_pins_sleep>;
+	pinctrl-names = "default", "sleep";
+	twi_drv_used = <1>;
+	status = "okay";
+
+	/* IMU1 - LSM6DSVQTR at FPC1 U5 (body), SA0 pulled high (R17->IOVDD_CSI)
+	 * -> 0x6B, CS strapped for I2C (R16). INT1 = PD7 @B12 (10K pull-up
+	 * R673); INT2 is hard-wired to CSI0_FSYNC (see frame-sync spec). */
+	imu1: lsm6dsv@6b {
+		compatible = "st,lsm6dsv";
+		reg = <0x6b>;
+		interrupt-parent = <&pio>;
+		/* EDGE, not LEVEL: INT1 is a self-clearing pulse and the
+		 * st_lsm6dsx driver (st_lsm6dsx_core.c irq setup) adopts the
+		 * DT trigger type verbatim while programming only the chip's
+		 * HLA polarity — LEVEL_HIGH on a pulsing line fired 200001
+		 * spurious IRQs, hit "irq 38: nobody cared" at boot+55s, and
+		 * the kernel disabled the line forever: buffered capture
+		 * starved (0 bytes from /dev/iio:*, sensord UDS stream
+		 * empty at every ODR) while sysfs point-reads kept working.
+		 * RISING catches the pulse; HLA stays active-high. Bench
+		 * 2026-11-18. */
+		interrupts = <PD 7 IRQ_TYPE_EDGE_RISING>;
+		/* FSYNC chain board-verified 2026-11-10: INT2/DEN sits on
+		 * CSI0_FSYNC; camera master (0x300a+0x3032) drives 30 Hz and
+		 * the DEN level lands in the accel/gyro sample LSBs. The old
+		 * IRQ-storm warning predates that verification - if PD7
+		 * storms, the INT1 routing in the driver is the suspect. */
+		/* ODR values are CTRL1/CTRL2 register enums, NOT Hz:
+		 * 0x07 = 240 Hz (board-verified via sysfs after the DT
+		 * value 208 fell through to the 7.5 Hz default). ~8
+		 * samples per 30 fps frame brackets the DEN window. */
+		accel-odr = <7>;
+		gyro-odr = <7>;
+		den-enable;
+		timestamp-enable;
+		status = "okay";
+	};
+
+	/* IMU2 - LSM6DSVQTR at POWER U2 (moved off the camera-2 module in the
+	 * 2026-09 spin), INT1 = PD8 @B11 (10K pull-up R674); INT2 wired to
+	 * CSI1_FSYNC. SA0 straps to 0x6A (owner-confirmed + TWI2 scan ACK at
+	 * 6a while IMU1's 6b is driver-bound; the netlist's dual R22/R24
+	 * population resolved to pull-down). FSYNC binding mirrors imu1:
+	 * camera2's XVS master pulse (same sensor_s_stream 0x300a/0x3032
+	 * config as cam0) syncs samples via DEN, timestamps enabled. */
+	imu2: lsm6dsv@6a {
+		compatible = "st,lsm6dsv";
+		reg = <0x6a>;
+		interrupt-parent = <&pio>;
+		/* EDGE, not LEVEL — same INT1 pulse-vs-level reason as imu1
+		 * (bench 2026-11-18, see the full note there) */
+		interrupts = <PD 8 IRQ_TYPE_EDGE_RISING>;
+		accel-odr = <7>;
+		gyro-odr = <7>;
+		den-enable;
+		timestamp-enable;
+		status = "okay";
+	};
+};
+
+/* RTC clock domain: no 32.768kHz crystal reaches the SoC (main-board
+ * netlist carries zero 32k parts; the single FC-12M 32k is on module2,
+ * serving another chip). Skip the ~600ms external-LOSC auto-switch poll
+ * and run the 32k domain from the internal calibrated 16M RC — this also
+ * removes the boot-time ccu WARNING. RTC wall-clock drifts; host sync
+ * (adb) is the time source. */
+&rtc_ccu {
+	auto-switch-not-used;
+	use-16m;
+};
+
+/* VIN/camera - SC1220IOT modules on MCSIA/MCSIB (see sensor0/sensor1) */
+&vind0 {
+	csi_top = <378000000>;	/* rv64: the driver's runtime clk_set_rate of
+				 * pll-csi SILENTLY FAILS (the PLL stays at this DTS
+				 * value); on rv32 it reprograms dynamically to 636M.
+				 * 636M = board-verified decode clock on rv64 (legacy
+				 * 1e5da4e: 20MB capture, /dev/video0+8+12 up; at
+				 * 1200M the D-PHY settle_time is wrong — int_pending
+				 * errors, zero frames). Old rv32-era law (2026-10-12):
+				 * csi_top >= 2.5-3.3x the MIPI wire byte rate; SC V2H2
+				 * (1440 Mbps, 360 MB/s) at 900M was the cliff edge. */
+	status = "okay";
+
+	csi2: csi@5822000 {
+		status = "disabled";
+	};
+
+	mipi0: mipi@5810100 {
+		pinctrl-names = "mipi0-1lane-default","mipi0-1lane-sleep","mipi0-2lane-default","mipi0-2lane-sleep";
+		pinctrl-0 = <&mipia_1lane_pins_a>;
+		pinctrl-1 = <&mipia_1lane_pins_b>;
+		pinctrl-2 = <&mipia_2lane_pins_a>;
+		pinctrl-3 = <&mipia_2lane_pins_b>;
+		status = "okay";
+	};
+
+	mipi1: mipi@5810200 {
+		pinctrl-names = "mipi1-1lane-default","mipi1-1lane-sleep","mipi1-2lane-default","mipi1-2lane-sleep";
+		pinctrl-0 = <&mipib_1lane_pins_a>;
+		pinctrl-1 = <&mipib_1lane_pins_b>;
+		pinctrl-2 = <&mipib_2lane_pins_a>;
+		pinctrl-3 = <&mipib_2lane_pins_b>;
+		status = "okay";
+	};
+
+	tdm0: tdm@5908000 {
+		work_mode = <0x1>;
+		delay_init = <0>;
+	};
+
+	isp00:isp@5900000 {
+		work_mode = <0x1>;
+		delay_init = <0>;
+	};
+
+	isp01:isp@58ffffc {
+		status = "okay";
+		delay_init = <0>;
+	};
+
+	/* ISP4: EMPTY - raw passthrough for camera-2 on video4 (online);
+	 * reglasses ota-ab verified pattern for second-MIPI RAW. */
+	isp10:isp@4 {
+		compatible = "allwinner,sunxi-isp";
+		device_id = <4>;
+		work_mode = <0x0>;
+		status = "okay";	/* TOF raw bypass (legacy b378982 recipe) */
+	};
+
+	scaler00:scaler@5910000 {
+		work_mode = <0x1>;
+		status = "okay";
+		delay_init = <0>;
+	};
+
+	scaler01:scaler@590fffc {
+		status = "okay";
+		delay_init = <0>;
+	};
+
+	scaler10:scaler@5910400 {
+		work_mode = <0x0>;	/* TOF raw bypass: online (the ISP4 pass-through
+					 * has no DRAM stage; offline loses every frame) */
+		status = "okay";
+		delay_init = <0>;
+	};
+
+	scaler11:scaler@59103fc {
+		status = "disabled";
+		delay_init = <0>;
+	};
+
+	scaler20:scaler@5910800 {
+		work_mode = <0x1>;
+		status = "okay";
+		delay_init = <0>;
+	};
+
+	scaler21:scaler@59107fc {
+		work_mode = <0x1>;
+		status = "okay";
+		delay_init = <0>;
+	};
+
+	scaler30:scaler@5910c00 {
+		work_mode = <0x0>;
+		status = "okay";
+		delay_init = <0>;
+	};
+
+	scaler31:scaler@5910bfc {
+		status = "disabled";
+		delay_init = <0>;
+	};
+
+	actuator0: actuator@2108180 {
+		device_type = "actuator0";
+		actuator0_slave = <0x18>;
+		actuator0_af_pwdn = <>;
+		actuator0_afvdd = "afvcc-csi";
+		actuator0_afvdd_vol = <2800000>;
+		status = "disabled";
+	};
+
+	flash0: flash@2108190 {
+		device_type = "flash0";
+		flash0_type = <2>;
+		flash0_en = <>;
+		flash0_mode = <>;
+		flash0_flvdd = "";
+		flash0_flvdd_vol = <>;
+		device_id = <0>;
+		status = "disabled";
+	};
+
+	/* Camera1: SC1220IOT module on MCSIA (MIPI0), seat FPC1 U4. Directly
+	 * on TWI1 (no mux on EVT2) -> i2c-1 (twi_cci_id). Census pins:
+	 * RST_C1=PD1, PWDNB_C1=PD3. MCLK0 = PA12 via R20 33R. */
+	sensor0: sensor@5812000 {
+		device_type = "sensor0";
+		sensor0_mname = "sc1220iot_mipi";
+		sensor0_twi_cci_id = <1>;	/* TWI1 direct -> i2c-1 */
+		sensor0_twi_addr = <0x20>;	/* 7-bit 0x10 — board-verified on the
+						 * evt bench (ID d5 9e @ 0x10) */
+		sensor0_mclk_id = <0>;		/* csi_mclk0 -> PA12 -> MCLK0 */
+		sensor0_pos = "rear";
+		sensor0_isp_used = <1>;
+		sensor0_fmt = <1>;
+		sensor0_stby_mode = <0>;
+		sensor0_vflip = <0>;
+		sensor0_hflip = <0>;
+		sensor0_iovdd-supply = <>;
+		sensor0_iovdd_vol = <>;
+		sensor0_avdd-supply = <>;
+		sensor0_avdd_vol = <2800000>;
+		sensor0_dvdd-supply = <>;
+		sensor0_dvdd_vol = <>;
+		sensor0_power_en = <>;
+		sensor0_reset = <&pio PD 1 GPIO_ACTIVE_LOW>;	/* MIPI_RST_C1 @C12 */
+		sensor0_pwdn = <&pio PD 3 GPIO_ACTIVE_HIGH>;	/* PWDNB_C1 @B10 */
+		status = "okay";	/* module re-seated on camera0 (owner,
+					 * 2026-11-04) for the restart bring-up */
+	};
+
+	/* Camera2: SC1220IOT module on MCSIB (MIPI1), socket at POWER-board U3
+	 * — CSI-B pairs + MCLK1-C2 run through the TMUX646 on the Module2
+	 * ADAPTER (U48; host-side seat FPC1 U7 -> adapter U50). Census mux
+	 * mapping: MIPI-SW-OE = PL0 @C6 -> U50.12 -> U48 A5 (10K pull-up =
+	 * mux DISABLED idle; active-low), MIPI-SW-SEL = PD6 @C10 -> U50.13 ->
+	 * U48 A6 (10K pull-up = Port B = TOF/extension when enabled; LOW =
+	 * Port A = this camera). Camera-2 power is a LOCAL domain on the
+	 * POWER board (VDD5V_M1, gated by WQ_GPIO13 from the WQ7036) — no SoC
+	 * GPIO enables it. Census pins: RST_C2=PD4, PWDNB_C2=PD5. */
+	/* Camera-2: SC1220IOT on the PY32F031 forward bus (i2c-3, native
+	 * 0x10 — the address clash with camera-1 is solved in hardware by
+	 * the MCU bridge, TWI1 only ever sees the mailbox @0x11). Second
+	 * driver instance name is MANDATORY: the vin framework maps module
+	 * configs BY NAME and a duplicate name resolves to camera-1's
+	 * instance (legacy 2026-09-29: both probes got master id=0).
+	 * Seat pins per EVT2 census: RST_C2=PD4 (active-low), PWDNB_C2=PD5,
+	 * TMUX646 OE/=PL0 (active-low, shared), SEL=PD6 (LOW=Port A=camera-2,
+	 * pulled high=Port B=TOF). XCLK = MCLK1 path (PA13->U49), same as
+	 * the TOF seat; the sc1220iot driver programs 24 MHz there.
+	 * Module power is the camera-2 board's local domain (owner bench). */
+	sensor1: sensor@5812010 {
+		device_type = "sensor1";
+		sensor1_mname = "sc1220iot_mipi_2";
+		/* the module sits rotated 180 degrees from camera-1: the sensor
+		 * driver turns the readout (flip1 starts at 0), the API's flip
+		 * stays relative to an upright picture (owner 12-16) */
+		sensor1_rotation = <180>;
+		sensor1_twi_cci_id = <3>;	/* py32-i2c-bridge forward bus */
+		sensor1_twi_addr = <0x20>;	/* 7-bit 0x10, native behind the bridge */
+		sensor1_mclk_id = <1>;		/* csi_mclk1 -> PA13 -> U49 -> module */
+		sensor1_pos = "front";
+		sensor1_isp_used = <1>;
+		sensor1_fmt = <1>;
+		sensor1_stby_mode = <0>;
+		sensor1_vflip = <0>;
+		sensor1_hflip = <0>;
+		sensor1_iovdd-supply = <>;
+		sensor1_iovdd_vol = <>;
+		sensor1_avdd-supply = <>;
+		sensor1_avdd_vol = <2800000>;
+		sensor1_dvdd-supply = <>;
+		sensor1_dvdd_vol = <>;
+		/* EVT2 seat 2026-11-16: camera-2 moved to its own Port-A wiring
+		 * (the 11-10 bench tapped the TOF/Port-B side — wrong seat, mux
+		 * slots intentionally absent there). Board-proven by sysfs before
+		 * this edit: PL0=0 (OE/ low = mux enabled) + PD6=0 (SEL low =
+		 * Port A) makes vi1 prs_in go 0 -> 2000x1488 @30fps instantly.
+		 * Physical-level writes in the driver's PWR_ON (DT flag ignored):
+		 * VSYNC slot = OE/, MIPI_SW slot = SEL (1 = TOF/Port B). */
+		sensor1_vsync = <&rtc_pio PL 0 GPIO_ACTIVE_LOW>;	/* TMUX646 OE/ */
+		sensor1_mipiswitch = <&pio PD 6 GPIO_ACTIVE_HIGH>;	/* TMUX646 SEL */
+		sensor1_reset = <&pio PD 4 GPIO_ACTIVE_LOW>;	/* MIPI_RST_C2 */
+		sensor1_pwdn = <&pio PD 5 GPIO_ACTIVE_HIGH>;	/* PWDNB_C2 */
+		/* Index 1, not 2: the vendor ISP library binds ISP n to the n-th
+		 * sensor node (subdev order), so camera-2 must come before the ToF
+		 * or ISP1 gets the ToF's sensor config and its ISO thread crashes
+		 * (root cause, bench 12-03). */
+		status = "okay";
+	};
+
+	sensor2: sensor@5812020 {
+		device_type = "sensor2";
+		sensor2_mname = "vl53l9_mipi";	/* TOF: VL53L9CX in the MCSIB seat
+					 * through TMUX646 Port B */
+		sensor2_twi_cci_id = <1>;	/* shared TWI1 -> i2c-1 (not through TMUX) */
+		sensor2_twi_addr = <0x52>;	/* 8-bit form — VIN shifts >>1 to the
+						 * 7-bit 0x29 (same rule as camera1's
+						 * 0x20 -> 0x10, bench 2026-11-02) */
+		sensor2_mclk_id = <1>;		/* csi_mclk1 -> PA13 -> U49 buffer; driver
+						 * sets 12 MHz (TOF_MCLK) via set_mclk_freq */
+		sensor2_pos = "front";
+		sensor2_isp_used = <1>;
+		sensor2_fmt = <1>;
+		sensor2_stby_mode = <0>;
+		sensor2_vflip = <0>;
+		sensor2_hflip = <0>;
+		sensor2_iovdd-supply = <>;
+		sensor2_iovdd_vol = <>;
+		sensor2_avdd-supply = <>;
+		sensor2_avdd_vol = <2800000>;
+		sensor2_dvdd-supply = <>;
+		sensor2_dvdd_vol = <>;
+		/* power_en slot OMITTED: the generic PWR_ON drives it HIGH,
+		 * which is mux-DISABLED for the active-low TMUX646 OE/. The
+		 * OE/SEL pair is handled by the driver's MIPI_SW/VSYNC writes
+		 * instead (sc1220iot_mipi.c PWR_ON, bench 2026-10-15). */
+		sensor2_vsync = <&rtc_pio PL 0 GPIO_ACTIVE_LOW>;	/* TMUX646 OE/
+								 * (pulled high = off) */
+		sensor2_mipiswitch = <&pio PD 6 GPIO_ACTIVE_HIGH>;	/* TMUX646 SEL
+								 * (1=TOF/Port B) */
+		/* TOF XSHUT = PH1, TOF_INTR = PH6 (official GPIO allocation
+		 * table EVT 20260923, ref/hardware/). PH1 is pulled HIGH
+		 * (released) by the board; the driver pulses it LOW->HIGH per
+		 * PWR_ON (legacy gpio API: physical levels, DT flag ignored)
+		 * which makes stream-wedges software-recoverable. NEVER map
+		 * PH6 here — driving the chip's INTR output fought the pad
+		 * all day 2026-11-02 (chip later went fully off-bus). TOF
+		 * module POWER comes from WQ7036 GPIO103 (Module2 Power
+		 * Control), not from any V881 pin. */
+		sensor2_reset = <&pio PH 1 GPIO_ACTIVE_HIGH>;
+		sensor2_pwdn = <&pio PD 5 GPIO_ACTIVE_HIGH>;	/* PWDNB_C2 seat pin
+								 * (not wired to TOF) */
+		/* Shares MIPI1 (and the TMUX) with camera-2 (sensor1 above):
+		 * one stream at a time; the TMUX follows the sensor's PWR_ON. */
+		status = "okay";	/* RAW8 native dt=0x2a compiled default, csi_rate
+					 * 500 Mbps default in the driver */
+	};
+
+	sensor_list0:sensor_list@5812040 {
+		status = "disabled";
+	};
+	sensor_list1:sensor_list@5812050 {
+		status = "disabled";
+	};
+
+	vinc00:vinc@5830000 {
+		/* camera0 scene (restart bring-up, 2026-11-04): the SC1220IOT
+		 * module is seated on MCSIA/camera0 — all selects on input 0:
+		 * MIPI0/CSI0 -> sensor0 -> ISP00 -> VIPP0 -> video0. Same pipe
+		 * the pre-restart tree streamed through (proven as camera1 on
+		 * 2026-10-15); only the input selectors change. */
+		vinc0_csi_sel = <0>;
+		vinc0_mipi_sel = <0>;
+		vinc0_isp_sel = <0>;
+		vinc0_isp_tx_ch = <0>;
+		vinc0_tdm_rx_sel = <0>;
+		vinc0_vipp_sel = <0>;
+		vinc0_rear_sensor_sel = <0>;
+		vinc0_front_sensor_sel = <0>;
+		vinc0_sensor_list = <0>;
+		delay_init = <0>;
+		work_mode = <0x1>;
+		status = "okay";
+	};
+
+	/* Camera2: SC1220IOT module on MIPI1/CSI1 → ISP1 (offline, dual-cam
+	 * reference topology 1d7a5aba). sensor2 feeds it (PY32 bridge). */
+	vinc01:vinc@582fffc {
+		vinc1_csi_sel = <1>;
+		vinc1_mipi_sel = <1>;
+		vinc1_isp_sel = <1>;
+		vinc1_isp_tx_ch = <0>;
+		vinc1_tdm_rx_sel = <1>;
+		vinc1_vipp_sel = <1>;
+		vinc1_rear_sensor_sel = <1>;	/* sensor1 = camera-2 (PY32) */
+		vinc1_front_sensor_sel = <1>;
+		vinc1_sensor_list = <0>;
+		delay_init = <0>;
+		work_mode = <0x1>;
+		status = "okay";
+	};
+	vinc02:vinc@582fff8 {
+		status = "disabled";
+	};
+	vinc03:vinc@582fff4 {
+		status = "disabled";
+	};
+
+	vinc10:vinc@5831000 {
+		/* TOF RAW: CSI1/MIPI1 -> ISP4 (empty pass-through) -> VIPP4 online, no
+		 * TDM. The ISP subdev must stay on the path: VIDIOC_S_INPUT on this
+		 * node calls sunxi_isp_sensor_type() on it (isp_sel 0xff = kernel
+		 * NULL deref, bench 12-03). */
+		vinc4_csi_sel = <1>;
+		vinc4_mipi_sel = <1>;
+		vinc4_isp_sel = <4>;
+		vinc4_isp_tx_ch = <0>;
+		vinc4_tdm_rx_sel = <0xff>;
+		vinc4_vipp_sel = <4>;
+		vinc4_rear_sensor_sel = <2>;
+		vinc4_front_sensor_sel = <2>;
+		vinc4_sensor_list = <0>;
+		work_mode = <0x0>;
+		status = "okay";
+	};
+
+	vinc11:vinc@5830ffc {
+		status = "disabled";
+	};
+	vinc12:vinc@5830ff8 {
+		status = "disabled";
+	};
+	vinc13:vinc@5830ff4 {
+		status = "disabled";
+	};
+
+	vinc20:vinc@5832000 {
+		vinc8_csi_sel = <0>;
+		vinc8_mipi_sel = <0>;
+		vinc8_isp_sel = <0>;
+		vinc8_isp_tx_ch = <0>;
+		vinc8_tdm_rx_sel = <0>;
+		vinc8_vipp_sel = <8>;
+		vinc8_rear_sensor_sel = <0>;
+		vinc8_front_sensor_sel = <0>;
+		vinc8_sensor_list = <0>;
+		delay_init = <0>;
+		work_mode = <0x1>;
+		status = "okay";
+	};
+
+	vinc21:vinc@5831ffc {
+		vinc9_csi_sel = <1>;
+		vinc9_mipi_sel = <1>;
+		vinc9_isp_sel = <1>;
+		vinc9_isp_tx_ch = <0>;
+		vinc9_tdm_rx_sel = <1>;
+		vinc9_vipp_sel = <9>;
+		vinc9_rear_sensor_sel = <1>;
+		vinc9_front_sensor_sel = <1>;
+		vinc9_sensor_list = <0>;
+		delay_init = <0>;
+		work_mode = <0x1>;
+		status = "okay";
+	};
+	vinc22:vinc@5831ff8 {
+		status = "disabled";
+	};
+	vinc23:vinc@5831ff4 {
+		status = "disabled";
+	};
+
+	vinc30:vinc@5833000 {
+		vinc12_csi_sel = <0>;
+		vinc12_mipi_sel = <0>;
+		vinc12_isp_sel = <0>;
+		vinc12_isp_tx_ch = <0>;
+		vinc12_tdm_rx_sel = <0>;
+		vinc12_vipp_sel = <12>;
+		vinc12_rear_sensor_sel = <0>;
+		vinc12_front_sensor_sel = <0>;
+		vinc12_sensor_list = <0>;
+		delay_init = <0>;
+		work_mode = <0x0>;
+		status = "okay";
+	};
+
+	vinc31:vinc@5832ffc {
+		status = "disabled";
+	};
+	vinc32:vinc@5832ff8 {
+		status = "disabled";
+	};
+	vinc33:vinc@5832ff4 {
+		status = "disabled";
+	};
+};
+
+&rfkill {
+	compatible = "allwinner,sunxi-rfkill";
+	pinctrl-0;
+	pinctrl-names;
+	status = "okay";
+
+	wlan {
+		compatible    = "allwinner,sunxi-wlan";
+		wlan_busnum   = <0x1>;
+		/* EVT2 (census): WiFi power = PD2 @A11 on net PWR-WF (shorted to
+		 * the dedicated PWR_WF ball H2), active-high, 10K pull-down R123.
+		 * The sunxi-wlan rfkill drives regon high before the sdc1 SDIO
+		 * scan. Hostwake wiring on EVT2 is unconfirmed — left out rather
+		 * than dual-purposing a pin. (Bench board used PG5.) */
+		wlan_regon = <&pio PD 2 GPIO_ACTIVE_HIGH>;
+	};
+
+	bt {
+		compatible    = "allwinner,sunxi-bt";
+		status        = "disabled";
+	};
+};
+
+&btlpm {
+	status = "disabled";
+};
+
+/* LEDs (census 2026-09-28): LED2 GREEN = SoC PH15 @U1.M19 — anode fed
+ * from VCC33-STB via R14 on FPC2, so the pin SINKS: ACTIVE-LOW.
+ * Driven through pwm-leds on PWM15 (PH15 alt-8) so brightness 0-255
+ * works; polarity inverted because the LED lights when the pin is LOW.
+ * LED1 WHITE and KEY_1/2/3 are WQ7036-domain (white = U11.B11 via Q11;
+ * keys = U11.M10/N11/N10, pulled up to the always-on VDD18_AON) — the
+ * WQ is the power authority; no V881 nodes for those. */
+&pwm0_15 {
+	pinctrl-names = "active", "sleep";
+	pinctrl-0 = <&pwm0_15_pins_active>;
+	pinctrl-1 = <&pwm0_15_pins_sleep>;
+	status = "okay";
+};
+
+/ {
+	leds {
+		compatible = "pwm-leds";
+
+		led1_g {
+			label = "regoggles:green";
+			/* 20 kHz period, PWM_POLARITY_INVERTED (sink LED) */
+			pwms = <&pwm0 15 50000 1>;
+			max-brightness = <255>;
+		};
+	};
+};
+
+&addr_mgt {
+	compatible = "allwinner,sunxi-addr_mgt";
+	type_addr_wifi = <0x0>;
+	type_addr_bt   = <0x0>;
+	type_addr_eth  = <0x0>;
+	status = "okay";
+};
+
+&cluster0_opp_table {
+	opp@1416000000 {
+		status = "disabled";
+	};
+	opp@1368000000 {
+		status = "disabled";
+	};
+};
+
+&pmc {
+	status = "okay";
+};
+
+/* I2S0 - Audio interface to WQ7036AX BT SoC (PH7-PH10, no MCLK) */
+&i2s0_plat {
+	tdm-num		= <0>;
+	tx-pin		= <0>;
+	rx-pin		= <0>;
+
+	pinctrl-used;
+	pinctrl-names	= "default","sleep";
+	pinctrl-0	= <&i2s0_pins_bclk &i2s0_pins_lrck &i2s0_pins_din0 &i2s0_pins_dout0>;
+	pinctrl-1	= <&i2s0_pins_sleep>;
+
+	tx-hub-en;
+	rx-sync-en;
+	playback-cma	= <128>;
+	capture-cma	= <128>;
+	status		= "okay";
+};
+
+&i2s0_mach {
+	/* WQ ext_trans I2S runs 4-slot TDM dsp_a (4th slot zero-padded),
+	 * 16-bit. Odd 3-slot TDM delivers no data on the WQ 16-bit path
+	 * (vendor-measured); dsp_a + 4 slots is the vendor bench config
+	 * that passes audio BOTH ways (legacy bench 2026-10-24: "i2s" +
+	 * 2 slots = record ok but playback SILENT; dsp_a + 4 slots =
+	 * playback audible and capture clean). */
+	soundcard-mach,format		= "dsp_a";
+	soundcard-mach,name		= "sndi2s0";
+	/* Frame/bit clock come from the companion (WQ = I2S master, V881 = slave):
+	 * the 2026-10-13 signed topology, and what the companion firmware runs since
+	 * its SDK 1.3.0.450 base (WQ keeps BCK/WS up while any play or record stream
+	 * is open; its ENC 3.0 chain needs the shared clock). asoc_simple_parse_daifmt
+	 * derives CBM_CFM from which phandle the two properties point at: codec →
+	 * the sunxi I2S sets CLK_OUT=0 (inputs). The clocks appear only after the
+	 * companion acknowledges AUDIO_STREAM_CTL OPEN, which the wq7036 codec DAI
+	 * sends from PCM open — before hw_params, so the slave never runs clockless. */
+	soundcard-mach,frame-master	= <&i2s0_codec>;
+	soundcard-mach,bitclock-master	= <&i2s0_codec>;
+	soundcard-mach,slot-num		= <4>;
+	soundcard-mach,slot-width	= <16>;
+	status		= "okay";
+
+	i2s0_cpu: soundcard-mach,cpu {
+		sound-dai = <&i2s0_plat>;
+		soundcard-mach,pll-fs	= <1>;
+		soundcard-mach,mclk-fs	= <0>;
+	};
+
+	i2s0_codec: soundcard-mach,codec {
+		/* WQ7036AX virtual codec (wq7036 driver): gates PCM open/close
+		 * on the WQ audio-stream command over UART2 */
+		sound-dai = <&wq>;
+	};
+};
+
+&uart2 {
+	/* sunxi-uart selects PINCTRL_STATE_DEFAULT ("default"), NOT "active"
+	 * (bsp/drivers/uart/sunxi-uart.c:1436) — "active" leaves PD18/19
+	 * unmuxed and the WQ link dead (legacy bench 2026-10-23). */
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&uart2_pins_active>;
+	pinctrl-1 = <&uart2_pins_sleep>;
+	status = "okay";
+
+	/* WQ7036AX companion SoC — serdev client (kernel owns the tty; the
+	 * userspace /dev/ttyS2 disappears while wq7036 is loaded).
+	 * current-speed sets the link baud. key-codes: THREE codes per
+	 * physical key (single/double/long) — each judged pattern reports
+	 * as its own key code, applications switch on the code directly.
+	 * click/long/double windows drive the V881-side press judgment.
+	 * #sound-dai-cells lets this node double as the ASoC virtual-codec
+	 * node referenced from &i2s0_mach's codec link. */
+	wq: wq7036 {
+		compatible = "regoogles,wq7036";
+		/* BENCH 2026-11-10: WQ ran fixed-freq test firmware that no
+		 * longer spoke the wq7036 protocol - the serdev child was
+		 * disabled so serial core created /dev/ttyS2 for a raw 1.5M
+		 * userspace link. 2026-11-17: owner flashed the WQ APPLICATION
+		 * firmware (protocol restored) - re-enable the serdev child:
+		 * keys/audio/LED come back, /dev/ttyS2 yields to the driver. */
+		current-speed = <1500000>;
+		#sound-dai-cells = <0>;
+		key-codes = <	/* key 0: power */
+				KEY_POWER KEY_RESERVED KEY_RESERVED
+				/* key 1: volume up */
+				KEY_VOLUMEUP KEY_RESERVED KEY_RESERVED
+				/* key 2: volume down */
+				KEY_VOLUMEDOWN KEY_RESERVED KEY_RESERVED>;
+		click-max-ms = <300>;
+		long-press-ms = <800>;
+		double-gap-ms = <250>;
+		status = "okay";
+	};
+};
+
+/* E907 remoteproc — the PM coprocessor. The base dtsi ships this node
+ * DISABLED; without it the amp firmware (riscv0 partition) is never
+ * loaded, msgbox stays silent, and standby (super_standby ops) has no
+ * executor: mem suspend becomes a one-way door (verified 2026-08-26:
+ * RTC alarm never wakes, set_super_standby times out). */
+&e907_rproc {
+	status = "okay";
+};
+
+/* ── RV64 / lp64d ──────────────────────────────────────────────────────
+ * The project baseline is the SDK's official 64-bit path (musl lp64d),
+ * not a hack: C907 supports it, the SDK ships opensbi_sun252iw1p1_lp64d
+ * plus the musl64 toolchain, and the SoC dtsi still declares the older
+ * rv32 properties. Override them here rather than editing the dtsi.
+ *
+ * Verified on EVT2 2026-10-14: OpenSBI lp64d → U-Boot rv64 → kernel
+ * riscv64 sv39, dual core online, MemTotal parity with rv32. */
+&cpu0 {
+	riscv,isa = "rv64imafdcv_zicbom_zicbop_zicboz_zicond_zihintntl_zihintpause_zawrs_zfa_zfbfmin_zfh_zba_zbb_zbc_zbs_sscofpmf_zvfbfmin_zvfbfwma_svinval_svnapot_svpbmt_xtheadc_xtheadvdot";
+	riscv,isa-base = "rv64i";
+	mmu-type = "riscv,sv39";
+};
+
+&cpu1 {
+	riscv,isa = "rv64imafdcv_zicbom_zicbop_zicboz_zicond_zihintntl_zihintpause_zawrs_zfa_zfbfmin_zfh_zba_zbb_zbc_zbs_sscofpmf_zvfbfmin_zvfbfwma_svinval_svnapot_svpbmt_xtheadc_xtheadvdot";
+	riscv,isa-base = "rv64i";
+	mmu-type = "riscv,sv39";
+};

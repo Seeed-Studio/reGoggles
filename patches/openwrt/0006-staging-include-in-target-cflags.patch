@@ -1,0 +1,21 @@
+--- a/openwrt/openwrt/rules.mk
++++ b/openwrt/openwrt/rules.mk
+@@ -191,6 +191,18 @@
+ TARGET_INIT_PATH:=$(call qstrip,$(CONFIG_TARGET_INIT_PATH))
+ TARGET_INIT_PATH:=$(if $(TARGET_INIT_PATH),$(TARGET_INIT_PATH),/usr/sbin:/sbin:/usr/bin:/bin)
+ TARGET_CFLAGS:=$(TARGET_OPTIMIZATION)$(if $(CONFIG_DEBUG), -g3) $(call qstrip,$(CONFIG_EXTRA_OPTIMIZATION))
++# Vendor packages (148 of them in this tree) pass only CFLAGS/CXXFLAGS/
++# LDFLAGS derived from the TARGET_* variables, dropping the TARGET_CPPFLAGS
++# that standard packages get via package-defaults.mk. That leaves them
++# unable to resolve staging headers and libraries:
++#   libawion        -> base_list.h: No such file or directory
++#   libglogCWrapper -> glog/logging.h: No such file or directory
++#   iw              -> cannot find -lnl-tiny
++#   v4l-utils       -> cannot find -largp
++# Carry the staging search paths in the TARGET_* variables themselves so
++# those packages behave like the standard ones.
++TARGET_CFLAGS+=-I$(STAGING_DIR)/usr/include
++TARGET_LDFLAGS+=-L$(STAGING_DIR)/usr/lib
+ TARGET_CXXFLAGS = $(TARGET_CFLAGS)
+ TARGET_ASFLAGS_DEFAULT = $(TARGET_CFLAGS)
+ TARGET_ASFLAGS = $(TARGET_ASFLAGS_DEFAULT)

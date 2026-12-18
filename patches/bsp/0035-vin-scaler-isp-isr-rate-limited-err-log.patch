@@ -1,0 +1,1303 @@
+Subject: vin: the scaler and ISP error interrupts no longer print once per interrupt
+
+A camera that is badly connected makes the scaler ("frame lost", "Hblank
+short", ...) and the ISP ("fifo overflow") error interrupts fire every
+frame. Both handlers logged one KERN_ERR line per interrupt with
+interrupts disabled under their spinlock, and with the serial console at
+loglevel 8 every line is written to the UART right there (about 6 ms at
+115200): the board spent most of its time in the handlers and the network
+and SSH stopped answering. The lines inside the two handlers now go
+through one rate limiter each (a line a second); the status clears are
+untouched. The MIPI CSI handler's own prints are not built on this SoC
+(MIPI_IRQ_USE is off), so there was nothing to change there.
+
+---
+ bsp/drivers/vin/vin-isp/sunxi_isp.c       |  451 +++++++++++++++++-----------------
+ bsp/drivers/vin/vin-vipp/sunxi_scaler.c   |   59 ++++++++++----------
+ 2 files changed, 262 insertions(+), 248 deletions(-)
+
+--- a/bsp/drivers/vin/vin-vipp/sunxi_scaler.c
++++ b/bsp/drivers/vin/vin-vipp/sunxi_scaler.c
+@@ -1797,6 +1797,13 @@
+ }
+ 
+ #if defined VIPP_200 || defined VIPP_213
++/* Error interrupts come per frame on a bad link, and this handler runs with
++ * interrupts off: every line is written to the serial console right there,
++ * so they are rate-limited (one a second) to keep the board responsive. */
++static DEFINE_RATELIMIT_STATE(scaler_err_rs, HZ, 1);
++#define scaler_err_rl(fmt, ...) \
++	do { if (__ratelimit(&scaler_err_rs)) vin_err(fmt, ##__VA_ARGS__); } while (0)
++
+ static irqreturn_t scaler_isr(int irq, void *priv)
+ {
+ 	unsigned long flags;
+@@ -1810,87 +1817,87 @@
+ 
+ 	if (vipp_status.id_lost_pd) {
+ 		vipp_clear_status(scaler->id, ID_LOST_PD);
+-		vin_err("scaler%d channel ID nember is lost!!!\n", scaler->id);
++		scaler_err_rl("scaler%d channel ID nember is lost!!!\n", scaler->id);
+ 	}
+ 
+ 	if (vipp_status.ahb_mbus_w_pd) {
+ 		vipp_clear_status(scaler->id, AHB_MBUS_W_PD);
+-		vin_err("scaler%d AHB and MBUS write conflict!!!\n", scaler->id);
++		scaler_err_rl("scaler%d AHB and MBUS write conflict!!!\n", scaler->id);
+ 	}
+ 
+ #if defined VIPP_213
+ 	if (vipp_status.chn0_yuv2rgb_fmt_err_pd) {
+ 		vipp_clear_status(scaler->id, CHN0_YUV2RGB_FMT_ERR_PD);
+-		vin_err("scaler%d yuv2rgb fmt err!!!\n", scaler->id + 0);
++		scaler_err_rl("scaler%d yuv2rgb fmt err!!!\n", scaler->id + 0);
+ 	}
+ 	if (vipp_status.chn1_yuv2rgb_fmt_err_pd) {
+ 		vipp_clear_status(scaler->id, CHN1_YUV2RGB_FMT_ERR_PD);
+-		vin_err("scaler%d yuv2rgb fmt err!!!\n", scaler->id + 0);
++		scaler_err_rl("scaler%d yuv2rgb fmt err!!!\n", scaler->id + 0);
+ 	}
+ 	if (vipp_status.chn2_yuv2rgb_fmt_err_pd) {
+ 		vipp_clear_status(scaler->id, CHN2_YUV2RGB_FMT_ERR_PD);
+-		vin_err("scaler%d yuv2rgb fmt err!!!\n", scaler->id + 0);
++		scaler_err_rl("scaler%d yuv2rgb fmt err!!!\n", scaler->id + 0);
+ 	}
+ 	if (vipp_status.chn3_yuv2rgb_fmt_err_pd) {
+ 		vipp_clear_status(scaler->id, CHN3_YUV2RGB_FMT_ERR_PD);
+-		vin_err("scaler%d yuv2rgb fmt err!!!\n", scaler->id + 0);
++		scaler_err_rl("scaler%d yuv2rgb fmt err!!!\n", scaler->id + 0);
+ 	}
+ #endif
+ 
+ 	if (vipp_status.chn0_frame_lost_pd) {
+ 		vipp_clear_status(scaler->id, CHN0_FRAME_LOST_PD);
+-		vin_err("scaler%d frame lost!!!\n", scaler->id + 0);
++		scaler_err_rl("scaler%d frame lost!!!\n", scaler->id + 0);
+ 	}
+ 	if (vipp_status.chn1_frame_lost_pd) {
+ 		vipp_clear_status(scaler->id, CHN1_FRAME_LOST_PD);
+-		vin_err("scaler%d frame lost!!!\n", scaler->id + 1);
++		scaler_err_rl("scaler%d frame lost!!!\n", scaler->id + 1);
+ 	}
+ 	if (vipp_status.chn2_frame_lost_pd) {
+ 		vipp_clear_status(scaler->id, CHN2_FRAME_LOST_PD);
+-		vin_err("scaler%d frame lost!!!\n", scaler->id + 2);
++		scaler_err_rl("scaler%d frame lost!!!\n", scaler->id + 2);
+ 	}
+ 	if (vipp_status.chn3_frame_lost_pd) {
+ 		vipp_clear_status(scaler->id, CHN3_FRAME_LOST_PD);
+-		vin_err("scaler%d frame lost!!!\n", scaler->id + 3);
++		scaler_err_rl("scaler%d frame lost!!!\n", scaler->id + 3);
+ 	}
+ 
+ 	if (vipp_status.chn0_hblank_short_pd) {
+ 		vipp_clear_status(scaler->id, CHN0_HBLANK_SHORT_PD);
+-		vin_err("scaler%d Hblank short!!!\n", scaler->id + 0);
++		scaler_err_rl("scaler%d Hblank short!!!\n", scaler->id + 0);
+ 	}
+ 	if (vipp_status.chn1_hblank_short_pd) {
+ 		vipp_clear_status(scaler->id, CHN1_HBLANK_SHORT_PD);
+-		vin_err("scaler%d Hblank short!!!\n", scaler->id + 1);
++		scaler_err_rl("scaler%d Hblank short!!!\n", scaler->id + 1);
+ 	}
+ 	if (vipp_status.chn2_hblank_short_pd) {
+ 		vipp_clear_status(scaler->id, CHN2_HBLANK_SHORT_PD);
+-		vin_err("scaler%d Hblank short!!!\n", scaler->id + 2);
++		scaler_err_rl("scaler%d Hblank short!!!\n", scaler->id + 2);
+ 	}
+ 	if (vipp_status.chn3_hblank_short_pd) {
+ 		vipp_clear_status(scaler->id, CHN3_HBLANK_SHORT_PD);
+-		vin_err("scaler%d Hblank short!!!\n", scaler->id + 3);
++		scaler_err_rl("scaler%d Hblank short!!!\n", scaler->id + 3);
+ 	}
+ 
+ 	if (vipp_status.chn0_para_not_ready_pd) {
+ 		vipp_clear_status(scaler->id, CHN0_PARA_NOT_READY_PD);
+-		vin_err("scaler%d param not ready!!!\n", scaler->id + 0);
++		scaler_err_rl("scaler%d param not ready!!!\n", scaler->id + 0);
+ 	}
+ 	if (vipp_status.chn1_para_not_ready_pd) {
+ 		vipp_clear_status(scaler->id, CHN1_PARA_NOT_READY_PD);
+-		vin_err("scaler%d param not ready!!!\n", scaler->id + 1);
++		scaler_err_rl("scaler%d param not ready!!!\n", scaler->id + 1);
+ 	}
+ 	if (vipp_status.chn2_para_not_ready_pd) {
+ 		vipp_clear_status(scaler->id, CHN2_PARA_NOT_READY_PD);
+-		vin_err("scaler%d param not ready!!!\n", scaler->id + 2);
++		scaler_err_rl("scaler%d param not ready!!!\n", scaler->id + 2);
+ 	}
+ 	if (vipp_status.chn3_para_not_ready_pd) {
+ 		vipp_clear_status(scaler->id, CHN3_PARA_NOT_READY_PD);
+-		vin_err("scaler%d param not ready!!!\n", scaler->id + 3);
++		scaler_err_rl("scaler%d param not ready!!!\n", scaler->id + 3);
+ 	}
+ 
+ 	if (vipp_status.chn0_hshort_pd) {
+ 		vipp_clear_status(scaler->id, CHN0_HSHORT_INT_PD);
+-		vin_err("scaler%d horizontal short!!!\n", scaler->id + 0);
++		scaler_err_rl("scaler%d horizontal short!!!\n", scaler->id + 0);
+ #if defined VIPP_213
+ 		vipp_top_clk_en(scaler->id, 0);
+ 		vipp_top_clk_en(scaler->id, 1);
+@@ -1899,20 +1906,20 @@
+ 	}
+ 	if (vipp_status.chn1_hshort_pd) {
+ 		vipp_clear_status(scaler->id, CHN1_HSHORT_INT_PD);
+-		vin_err("scaler%d horizontal short!!!\n", scaler->id + 1);
++		scaler_err_rl("scaler%d horizontal short!!!\n", scaler->id + 1);
+ 	}
+ 	if (vipp_status.chn2_hshort_pd) {
+ 		vipp_clear_status(scaler->id, CHN2_HSHORT_INT_PD);
+-		vin_err("scaler%d horizontal short!!!\n", scaler->id + 2);
++		scaler_err_rl("scaler%d horizontal short!!!\n", scaler->id + 2);
+ 	}
+ 	if (vipp_status.chn3_hshort_pd) {
+ 		vipp_clear_status(scaler->id, CHN3_HSHORT_INT_PD);
+-		vin_err("scaler%d horizontal short!!!\n", scaler->id + 3);
++		scaler_err_rl("scaler%d horizontal short!!!\n", scaler->id + 3);
+ 	}
+ 
+ 	if (vipp_status.chn0_vshort_pd) {
+ 		vipp_clear_status(scaler->id, CHN0_VSHORT_INT_PD);
+-		vin_err("scaler%d vertical short!!!\n", scaler->id + 0);
++		scaler_err_rl("scaler%d vertical short!!!\n", scaler->id + 0);
+ #if defined VIPP_213
+ 		vipp_top_clk_en(scaler->id, 0);
+ 		vipp_top_clk_en(scaler->id, 1);
+@@ -1921,15 +1928,15 @@
+ 	}
+ 	if (vipp_status.chn1_vshort_pd) {
+ 		vipp_clear_status(scaler->id, CHN1_VSHORT_INT_PD);
+-		vin_err("scaler%d vertical short!!!\n", scaler->id + 1);
++		scaler_err_rl("scaler%d vertical short!!!\n", scaler->id + 1);
+ 	}
+ 	if (vipp_status.chn2_vshort_pd) {
+ 		vipp_clear_status(scaler->id, CHN2_VSHORT_INT_PD);
+-		vin_err("scaler%d vertical short!!!\n", scaler->id + 2);
++		scaler_err_rl("scaler%d vertical short!!!\n", scaler->id + 2);
+ 	}
+ 	if (vipp_status.chn3_vshort_pd) {
+ 		vipp_clear_status(scaler->id, CHN3_VSHORT_INT_PD);
+-		vin_err("scaler%d vertical short!!!\n", scaler->id + 3);
++		scaler_err_rl("scaler%d vertical short!!!\n", scaler->id + 3);
+ 	}
+ 
+ 	if (vipp_status.chn0_reg_load_pd) {
+@@ -2050,6 +2057,8 @@
+ 
+ 	return IRQ_HANDLED;
+ }
++#undef scaler_err_rl
++
+ #endif
+ 
+ #if IS_ENABLED(CONFIG_VIN_INIT_MELIS)
+--- a/bsp/drivers/vin/vin-isp/sunxi_isp.c
++++ b/bsp/drivers/vin/vin-isp/sunxi_isp.c
+@@ -3546,6 +3546,13 @@
+ }
+ #endif
+ 
++/* Error interrupts come per frame on a bad link, and this handler runs with
++ * interrupts off: every line is written to the serial console right there,
++ * so they are rate-limited (one a second) to keep the board responsive. */
++static DEFINE_RATELIMIT_STATE(isp_err_rs, HZ, 1);
++#define isp_err_rl(fmt, ...) \
++	do { if (__ratelimit(&isp_err_rs)) vin_err(fmt, ##__VA_ARGS__); } while (0)
++
+ static irqreturn_t isp_isr(int irq, void *priv)
+ {
+ 	struct isp_dev *isp = (struct isp_dev *)priv;
+@@ -3571,59 +3578,59 @@
+ #if !defined ISP_600 && !defined ISP_610
+ #if !IS_ENABLED(CONFIG_ARCH_SUN8IW16P1) && !IS_ENABLED(CONFIG_ARCH_SUN8IW19P1) && !IS_ENABLED(CONFIG_ARCH_SUN50IW10) && !IS_ENABLED(CONFIG_ARCH_SUN8IW22)
+ 	if (bsp_isp_get_irq_status(isp->id, SRC0_FIFO_OF_PD)) {
+-		vin_err("isp%d source0 fifo overflow\n", isp->id);
++		isp_err_rl("isp%d source0 fifo overflow\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, SRC0_FIFO_OF_PD);
+ 		if (bsp_isp_get_irq_status(isp->id, CIN_FIFO_OF_PD)) {
+-			vin_err("isp%d Cin0 fifo overflow\n", isp->id);
++			isp_err_rl("isp%d Cin0 fifo overflow\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, CIN_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_irq_status(isp->id, DPC_FIFO_OF_PD)) {
+-			vin_err("isp%d DPC fifo overflow\n", isp->id);
++			isp_err_rl("isp%d DPC fifo overflow\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, DPC_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_irq_status(isp->id, D2D_FIFO_OF_PD)) {
+-			vin_err("isp%d D2D fifo overflow\n", isp->id);
++			isp_err_rl("isp%d D2D fifo overflow\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, D2D_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_irq_status(isp->id, BIS_FIFO_OF_PD)) {
+-			vin_err("isp%d BIS fifo overflow\n", isp->id);
++			isp_err_rl("isp%d BIS fifo overflow\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, BIS_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_irq_status(isp->id, CNR_FIFO_OF_PD)) {
+-			vin_err("isp%d CNR fifo overflow\n", isp->id);
++			isp_err_rl("isp%d CNR fifo overflow\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, CNR_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_irq_status(isp->id, PLTM_FIFO_OF_PD)) {
+-			vin_err("isp%d PLTM fifo overflow\n", isp->id);
++			isp_err_rl("isp%d PLTM fifo overflow\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, PLTM_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_irq_status(isp->id, D3D_WRITE_FIFO_OF_PD)) {
+-			vin_err("isp%d D3D cmp write to DDR fifo overflow\n", isp->id);
++			isp_err_rl("isp%d D3D cmp write to DDR fifo overflow\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, D3D_WRITE_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_irq_status(isp->id, D3D_READ_FIFO_OF_PD)) {
+-			vin_err("isp%d D3D umcmp read from DDR fifo empty\n", isp->id);
++			isp_err_rl("isp%d D3D umcmp read from DDR fifo empty\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, D3D_READ_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_irq_status(isp->id, D3D_WT2CMP_FIFO_OF_PD)) {
+-			vin_err("isp%d D3D write to cmp fifo overflow\n", isp->id);
++			isp_err_rl("isp%d D3D write to cmp fifo overflow\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, D3D_WT2CMP_FIFO_OF_PD);
+ 		}
+ 
+ 		if (bsp_isp_get_irq_status(isp->id, WDR_WRITE_FIFO_OF_PD)) {
+-			vin_err("isp%d WDR cmp write to DDR fifo overflow\n", isp->id);
++			isp_err_rl("isp%d WDR cmp write to DDR fifo overflow\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, WDR_WRITE_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_irq_status(isp->id, WDR_READ_FIFO_OF_PD)) {
+-			vin_err("isp%d WDR umcmp read from DDR fifo empty\n", isp->id);
++			isp_err_rl("isp%d WDR umcmp read from DDR fifo empty\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, WDR_READ_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_irq_status(isp->id, WDR_WT2CMP_FIFO_OF_PD)) {
+-			vin_err("isp%d WDR write to cmp fifo overflow\n", isp->id);
++			isp_err_rl("isp%d WDR write to cmp fifo overflow\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, WDR_WT2CMP_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_irq_status(isp->id, D3D_HB_PD)) {
+-			vin_err("isp%d Hblanking is not enough for D3D\n", isp->id);
++			isp_err_rl("isp%d Hblanking is not enough for D3D\n", isp->id);
+ 			bsp_isp_clr_irq_status(isp->id, D3D_HB_PD);
+ 		}
+ 		/* isp reset */
+@@ -3631,81 +3638,81 @@
+ 	}
+ #else
+ 	if (bsp_isp_get_irq_status(isp->id, S0_FIFO_OF_PD)) {
+-		vin_err("isp%d source0 fifo overflow\n", isp->id);
++		isp_err_rl("isp%d source0 fifo overflow\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, S0_FIFO_OF_PD);
+ 		if (bsp_isp_get_internal_status0(isp->id, S0_CIN_FIFO_OF_PD)) {
+-			vin_err("isp%d Cin0 fifo overflow\n", isp->id);
++			isp_err_rl("isp%d Cin0 fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, S0_CIN_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, BIS_FIFO_OF_PD)) {
+-			vin_err("isp%d BIS fifo overflow\n", isp->id);
++			isp_err_rl("isp%d BIS fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, BIS_FIFO_OF_PD);
+ 		}
+ #if !IS_ENABLED(CONFIG_ARCH_SUN50IW10) && !IS_ENABLED(CONFIG_ARCH_SUN8IW22)
+ 		if (bsp_isp_get_internal_status0(isp->id, DPC_FIFO_OF_PD)) {
+-			vin_err("isp%d DPC fifo overflow\n", isp->id);
++			isp_err_rl("isp%d DPC fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, DPC_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, CNR_FIFO_OF_PD)) {
+-			vin_err("isp%d CNR fifo overflow\n", isp->id);
++			isp_err_rl("isp%d CNR fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, CNR_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, PLTM_FIFO_OF_PD)) {
+-			vin_err("isp%d PLTM fifo overflow\n", isp->id);
++			isp_err_rl("isp%d PLTM fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, PLTM_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, D3D_WRITE_FIFO_OF_PD)) {
+-			vin_err("isp%d D3D cmp write to DDR fifo overflow\n", isp->id);
++			isp_err_rl("isp%d D3D cmp write to DDR fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, D3D_WRITE_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, D3D_READ_FIFO_OF_PD)) {
+-			vin_err("isp%d D3D umcmp read from DDR fifo empty\n", isp->id);
++			isp_err_rl("isp%d D3D umcmp read from DDR fifo empty\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, D3D_READ_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, WDR_WRITE_FIFO_OF_PD)) {
+-			vin_err("isp%d WDR cmp write to DDR fifo overflow\n", isp->id);
++			isp_err_rl("isp%d WDR cmp write to DDR fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, WDR_WRITE_FIFO_OF_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, WDR_READ_FIFO_OF_PD)) {
+-			vin_err("isp%d WDR umcmp read from DDR fifo empty\n", isp->id);
++			isp_err_rl("isp%d WDR umcmp read from DDR fifo empty\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, WDR_READ_FIFO_OF_PD);
+ 		}
+ #endif
+ #if IS_ENABLED(CONFIG_ARCH_SUN8IW19P1)
+ 		if (bsp_isp_get_internal_status0(isp->id, LCA_RGB_FIFO_R_EMP_PD)) {
+-			vin_err("isp%d RGB fifo of LCA read empty\n", isp->id);
++			isp_err_rl("isp%d RGB fifo of LCA read empty\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, LCA_RGB_FIFO_R_EMP_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, LCA_RGB_FIFO_W_FULL_PD)) {
+-			vin_err("isp%d RGB fifo of LCA write full\n", isp->id);
++			isp_err_rl("isp%d RGB fifo of LCA write full\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, LCA_RGB_FIFO_W_FULL_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, LCA_BY_FIFO_R_EMP_PD)) {
+-			vin_err("isp%d bayer fifo of LCA read empty\n", isp->id);
++			isp_err_rl("isp%d bayer fifo of LCA read empty\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, LCA_BY_FIFO_R_EMP_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, LCA_BY_FIFO_W_FULL_PD)) {
+-			vin_err("isp%d bayer fifo of LCA write full\n", isp->id);
++			isp_err_rl("isp%d bayer fifo of LCA write full\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, LCA_BY_FIFO_W_FULL_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, D3D_K_FIFO_W_FULL_PD)) {
+-			vin_err("isp%d write fifo of D3D K data full\n", isp->id);
++			isp_err_rl("isp%d write fifo of D3D K data full\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, D3D_K_FIFO_W_FULL_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, D3D_RAW_FIFO_W_FULL_PD)) {
+-			vin_err("isp%d write fifo of D3D RAW data full\n", isp->id);
++			isp_err_rl("isp%d write fifo of D3D RAW data full\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, D3D_RAW_FIFO_W_FULL_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, D3D_K_FIFO_R_EMP_PD)) {
+-			vin_err("isp%d read fifo of D3D K data empty\n", isp->id);
++			isp_err_rl("isp%d read fifo of D3D K data empty\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, D3D_K_FIFO_R_EMP_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, D3D_REF_FIFO_R_EMP_PD)) {
+-			vin_err("isp%d read fifo of D3D REF data empty\n", isp->id);
++			isp_err_rl("isp%d read fifo of D3D REF data empty\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, D3D_REF_FIFO_R_EMP_PD);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, D3D_LTF_FIFO_R_EMP_PD)) {
+-			vin_err("isp%d read fifo of D3D LTF data empty\n", isp->id);
++			isp_err_rl("isp%d read fifo of D3D LTF data empty\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, D3D_LTF_FIFO_R_EMP_PD);
+ 		}
+ #endif
+@@ -3714,128 +3721,128 @@
+ 	}
+ #endif
+ 	if (bsp_isp_get_irq_status(isp->id, HB_SHORT_PD)) {
+-		vin_err("isp%d Hblanking is short (less than 96 cycles)\n", isp->id);
++		isp_err_rl("isp%d Hblanking is short (less than 96 cycles)\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, HB_SHORT_PD);
+ 	}
+ 
+ 	if (bsp_isp_get_irq_status(isp->id, FRAME_ERROR_PD)) {
+ 		bsp_isp_get_s0_ch_fmerr_cnt(isp->id, &isp->err_size);
+ 		bsp_isp_get_s0_ch_hb_cnt(isp->id, &isp->hb_max, &isp->hb_min);
+-		vin_err("isp%d frame error, size %d %d, hblank max %d min %d!!\n", isp->id,
++		isp_err_rl("isp%d frame error, size %d %d, hblank max %d min %d!!\n", isp->id,
+ 			isp->err_size.width, isp->err_size.height, isp->hb_max, isp->hb_min);
+ 		bsp_isp_clr_irq_status(isp->id, FRAME_ERROR_PD);
+ 		sunxi_isp_reset(isp);
+ 	}
+ 
+ 	if (bsp_isp_get_irq_status(isp->id, FRAME_LOST_PD)) {
+-		vin_err("isp%d frame lost\n", isp->id);
++		isp_err_rl("isp%d frame lost\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, FRAME_LOST_PD);
+ 		sunxi_isp_reset(isp);
+ 	}
+ 
+ #if IS_ENABLED(CONFIG_ARCH_SUN8IW19P1)
+ 	if (bsp_isp_get_irq_status(isp->id, S0_BTYPE_ERROR_PD)) {
+-		vin_err("isp%d input btype error\n", isp->id);
++		isp_err_rl("isp%d input btype error\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, S0_BTYPE_ERROR_PD);
+ 	}
+ 
+ 	if (bsp_isp_get_irq_status(isp->id, ADDR_ERROR_PD)) {
+-		vin_err("isp%d aligned addr error\n", isp->id);
++		isp_err_rl("isp%d aligned addr error\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, ADDR_ERROR_PD);
+ 	}
+ 
+ 	if (bsp_isp_get_irq_status(isp->id, LBC_ERROR_PD)) {
+-		vin_err("isp%d LBC de-compress error\n", isp->id);
++		isp_err_rl("isp%d LBC de-compress error\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, LBC_ERROR_PD);
+ 		if (bsp_isp_get_lbc_internal_status(isp->id, WDR_LBC_DEC_ERR_PD)) {
+-			vin_err("isp%d WDR LBC decode error\n", isp->id);
++			isp_err_rl("isp%d WDR LBC decode error\n", isp->id);
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_MSQ_DEC_ERR_PD << WDR_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d msq decode error\n", isp->id);
++				isp_err_rl("isp%d msq decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_MSQ_DEC_ERR_PD << WDR_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_DTS_DEC_ERR_PD << WDR_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d dts decode error\n", isp->id);
++				isp_err_rl("isp%d dts decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_DTS_DEC_ERR_PD << WDR_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_QP_DEC_ERR_PD << WDR_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d qp decode error\n", isp->id);
++				isp_err_rl("isp%d qp decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_QP_DEC_ERR_PD << WDR_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_CODEC_BIT_LOST_PD << WDR_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d codec bit lost error\n", isp->id);
++				isp_err_rl("isp%d codec bit lost error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_CODEC_BIT_LOST_PD << WDR_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_CODEC_RED_ERR_PD << WDR_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d codec redundancy error\n", isp->id);
++				isp_err_rl("isp%d codec redundancy error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_CODEC_RED_ERR_PD << WDR_LBC_DEC_ERR_OFF);
+ 			}
+ 		}
+ 		if (bsp_isp_get_lbc_internal_status(isp->id, D3D_K_LBC_DEC_ERR_PD)) {
+-			vin_err("isp%d D3D K LBC decode error\n", isp->id);
++			isp_err_rl("isp%d D3D K LBC decode error\n", isp->id);
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_MSQ_DEC_ERR_PD << D3D_K_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d msq decode error\n", isp->id);
++				isp_err_rl("isp%d msq decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_MSQ_DEC_ERR_PD << D3D_K_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_DTS_DEC_ERR_PD << D3D_K_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d dts decode error\n", isp->id);
++				isp_err_rl("isp%d dts decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_DTS_DEC_ERR_PD << D3D_K_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_QP_DEC_ERR_PD << D3D_K_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d qp decode error\n", isp->id);
++				isp_err_rl("isp%d qp decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_QP_DEC_ERR_PD << D3D_K_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_CODEC_BIT_LOST_PD << D3D_K_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d codec bit lost error\n", isp->id);
++				isp_err_rl("isp%d codec bit lost error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_CODEC_BIT_LOST_PD << D3D_K_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_CODEC_RED_ERR_PD << D3D_K_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d codec redundancy error\n", isp->id);
++				isp_err_rl("isp%d codec redundancy error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_CODEC_RED_ERR_PD << D3D_K_LBC_DEC_ERR_OFF);
+ 			}
+ 		}
+ 		if (bsp_isp_get_lbc_internal_status(isp->id, D3D_REF_LBC_DEC_ERR_PD)) {
+-			vin_err("isp%d D3D reference frame LBC decode error\n", isp->id);
++			isp_err_rl("isp%d D3D reference frame LBC decode error\n", isp->id);
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_MSQ_DEC_ERR_PD << D3D_REF_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d msq decode error\n", isp->id);
++				isp_err_rl("isp%d msq decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_MSQ_DEC_ERR_PD << D3D_REF_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_DTS_DEC_ERR_PD << D3D_REF_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d dts decode error\n", isp->id);
++				isp_err_rl("isp%d dts decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_DTS_DEC_ERR_PD << D3D_REF_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_QP_DEC_ERR_PD << D3D_REF_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d qp decode error\n", isp->id);
++				isp_err_rl("isp%d qp decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_QP_DEC_ERR_PD << D3D_REF_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_CODEC_BIT_LOST_PD << D3D_REF_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d codec bit lost error\n", isp->id);
++				isp_err_rl("isp%d codec bit lost error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_CODEC_BIT_LOST_PD << D3D_REF_LBC_DEC_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_CODEC_RED_ERR_PD << D3D_REF_LBC_DEC_ERR_OFF)) {
+-				vin_err("isp%d codec redundancy error\n", isp->id);
++				isp_err_rl("isp%d codec redundancy error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_CODEC_RED_ERR_PD << D3D_REF_LBC_DEC_ERR_OFF);
+ 			}
+ 		}
+ 		if (bsp_isp_get_lbc_internal_status(isp->id, D3D_LTF_LBC_DEV_ERR_PD)) {
+-			vin_err("isp%d D3D long time reference frame LBC decode error\n", isp->id);
++			isp_err_rl("isp%d D3D long time reference frame LBC decode error\n", isp->id);
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_MSQ_DEC_ERR_PD << D3D_LTF_LBC_DEV_ERR_OFF)) {
+-				vin_err("isp%d msq decode error\n", isp->id);
++				isp_err_rl("isp%d msq decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_MSQ_DEC_ERR_PD << D3D_LTF_LBC_DEV_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_DTS_DEC_ERR_PD << D3D_LTF_LBC_DEV_ERR_OFF)) {
+-				vin_err("isp%d dts decode error\n", isp->id);
++				isp_err_rl("isp%d dts decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_DTS_DEC_ERR_PD << D3D_LTF_LBC_DEV_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_QP_DEC_ERR_PD << D3D_LTF_LBC_DEV_ERR_OFF)) {
+-				vin_err("isp%d qp decode error\n", isp->id);
++				isp_err_rl("isp%d qp decode error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_QP_DEC_ERR_PD << D3D_LTF_LBC_DEV_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_CODEC_BIT_LOST_PD << D3D_LTF_LBC_DEV_ERR_OFF)) {
+-				vin_err("isp%d codec bit lost error\n", isp->id);
++				isp_err_rl("isp%d codec bit lost error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_CODEC_BIT_LOST_PD << D3D_LTF_LBC_DEV_ERR_OFF);
+ 			}
+ 			if (bsp_isp_get_lbc_internal_status(isp->id, LBC_CODEC_RED_ERR_PD << D3D_LTF_LBC_DEV_ERR_OFF)) {
+-				vin_err("isp%d codec redundancy error\n", isp->id);
++				isp_err_rl("isp%d codec redundancy error\n", isp->id);
+ 				bsp_isp_clr_lbc_internal_status(isp->id, LBC_CODEC_RED_ERR_PD << D3D_LTF_LBC_DEV_ERR_OFF);
+ 			}
+ 		}
+@@ -3931,220 +3938,220 @@
+ #else /* else ISP_600/ISP_610 */
+ #if defined ISP_600
+ 	if (bsp_isp_get_irq_status(isp->id, DDR_RW_ERROR_PD)) {
+-		vin_err("isp%d ddr read and write error!\n", isp->id);
++		isp_err_rl("isp%d ddr read and write error!\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, DDR_RW_ERROR_PD);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, LBC_ERROR_PD)) {
+-		vin_err("isp%d lbc decompress error\n", isp->id);
++		isp_err_rl("isp%d lbc decompress error\n", isp->id);
+ 		if (bsp_isp_get_internal_status1(isp->id, LBC_DEC_LONG_ERROR))
+-			vin_err("isp%d the data for LBC decode is too long\n", isp->id);
++			isp_err_rl("isp%d the data for LBC decode is too long\n", isp->id);
+ 		if (bsp_isp_get_internal_status1(isp->id, LBC_DEC_SHORT_ERROR))
+-			vin_err("isp%d the data for LBC decode is too short\n", isp->id);
++			isp_err_rl("isp%d the data for LBC decode is too short\n", isp->id);
+ 		if (bsp_isp_get_internal_status1(isp->id, LBC_DEC_ERROR))
+-			vin_err("isp%d the data for LBC decode is error\n", isp->id);
++			isp_err_rl("isp%d the data for LBC decode is error\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, LBC_ERROR_PD);
+ 		__sunxi_isp_reset_v2(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, AHB_MBUS_W_PD)) {
+-		vin_err("isp%d AHB and MBUS write conflict\n", isp->id);
++		isp_err_rl("isp%d AHB and MBUS write conflict\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, AHB_MBUS_W_PD);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, HB_SHORT_PD)) {
+-		vin_err("isp%d hblank short, hblank need morn than 128 cycles!\n", isp->id);
++		isp_err_rl("isp%d hblank short, hblank need morn than 128 cycles!\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, HB_SHORT_PD);
+ 		sunxi_isp_reset(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, FRAME_LOST_PD)) {
+-		vin_err("isp%d frame lost!\n", isp->id);
++		isp_err_rl("isp%d frame lost!\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, FRAME_LOST_PD);
+ 		sunxi_isp_reset(isp);
+ 		__sunxi_isp_reset_v3(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, CFG_ERROR_PD)) {
+-		vin_err("isp%d configuration error\n", isp->id);
++		isp_err_rl("isp%d configuration error\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, CFG_ERROR_PD);
+ 		if (bsp_isp_get_internal_status0(isp->id, TWO_BYTE_ERROR)) {
+-			vin_err("isp%d two byte input mode encountered\n", isp->id);
++			isp_err_rl("isp%d two byte input mode encountered\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, TWO_BYTE_ERROR);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, FMT_CHG_ERROR)) {
+-			vin_err("isp%d the bayer format is changed when d3d is open\n", isp->id);
++			isp_err_rl("isp%d the bayer format is changed when d3d is open\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, FMT_CHG_ERROR);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, CH0_BTYPE_ERROR)) {
+-			vin_err("isp%d the bytpe signal of channel 0 is changed\n", isp->id);
++			isp_err_rl("isp%d the bytpe signal of channel 0 is changed\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, CH0_BTYPE_ERROR);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, CH1_BTYPE_ERROR)) {
+-			vin_err("isp%d the bytpe signal of channel 1 is changed\n", isp->id);
++			isp_err_rl("isp%d the bytpe signal of channel 1 is changed\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, CH1_BTYPE_ERROR);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, CH2_BTYPE_ERROR)) {
+-			vin_err("isp%d the bytpe signal of channel 2 is changed\n", isp->id);
++			isp_err_rl("isp%d the bytpe signal of channel 2 is changed\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, CH2_BTYPE_ERROR);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, DVLD_ERROR)) {
+-			vin_err("isp%d the dvld signal is not aligned among different input channels\n", isp->id);
++			isp_err_rl("isp%d the dvld signal is not aligned among different input channels\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, DVLD_ERROR);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, HSYNC_ERROR)) {
+-			vin_err("isp%d the input hsync signal is not matched with the input channel cfg\n", isp->id);
++			isp_err_rl("isp%d the input hsync signal is not matched with the input channel cfg\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, HSYNC_ERROR);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, VSYNC_ERROR)) {
+-			vin_err("isp%d the input vsync signal is not matched with the input channel cfg\n", isp->id);
++			isp_err_rl("isp%d the input vsync signal is not matched with the input channel cfg\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, VSYNC_ERROR);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, WIDTH_ERROR)) {
+-			vin_err("isp%d width error\n", isp->id);
++			isp_err_rl("isp%d width error\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, WIDTH_ERROR);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, HEIGHT_ERROR)) {
+-			vin_err("isp%d height error\n", isp->id);
++			isp_err_rl("isp%d height error\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, HEIGHT_ERROR);
+ 		}
+ 		sunxi_isp_reset(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, INTER_FIFO_FULL_PD)) {
+-		vin_err("isp%d internal fifo full\n", isp->id);
++		isp_err_rl("isp%d internal fifo full\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, INTER_FIFO_FULL_PD);
+ 		if (bsp_isp_get_internal_status2(isp->id, LCA_BYR_FIFO_W_FULL)) {
+-			vin_err("isp%d the write full flag of LCA_BYR_FIFO\n", isp->id);
++			isp_err_rl("isp%d the write full flag of LCA_BYR_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, LCA_BYR_FIFO_W_FULL);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, LCA_BYR_FIFO_R_EMP)) {
+-			vin_err("isp%d the read empty flag of LCA_BYR_FIFO\n", isp->id);
++			isp_err_rl("isp%d the read empty flag of LCA_BYR_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, LCA_BYR_FIFO_R_EMP);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, LCA_RGB0_FIFO_W_FULL)) {
+-			vin_err("isp%d the write full flag of LCA_RGB0_FIFO\n", isp->id);
++			isp_err_rl("isp%d the write full flag of LCA_RGB0_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, LCA_RGB0_FIFO_W_FULL);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, LCA_RGB0_FIFO_R_EMP)) {
+-			vin_err("isp%d the read empty flag of LCA_RGB0_FIFO\n", isp->id);
++			isp_err_rl("isp%d the read empty flag of LCA_RGB0_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, LCA_RGB0_FIFO_R_EMP);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, DMSC_AVG_FIFO_W_FULL)) {
+-			vin_err("isp%d the write full flag of DMSC_AVG_FIFO\n", isp->id);
++			isp_err_rl("isp%d the write full flag of DMSC_AVG_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, DMSC_AVG_FIFO_W_FULL);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, DMSC_AVG_FIFO_R_EMP)) {
+-			vin_err("isp%d the read empty flag of DMSC_AVG_FIFO\n", isp->id);
++			isp_err_rl("isp%d the read empty flag of DMSC_AVG_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, DMSC_AVG_FIFO_R_EMP);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, DMSC_RGB_FIFO_W_FULL)) {
+-			vin_err("isp%d the write full flag of DMSC_RGB_FIFO\n", isp->id);
++			isp_err_rl("isp%d the write full flag of DMSC_RGB_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, DMSC_RGB_FIFO_W_FULL);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, DMSC_RGB_FIFO_R_EMP)) {
+-			vin_err("isp%d the read empty flag of DMSC_RGB_FIFO\n", isp->id);
++			isp_err_rl("isp%d the read empty flag of DMSC_RGB_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, DMSC_RGB_FIFO_R_EMP);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, DMSC_RATIO_FIFO_W_FULL)) {
+-			vin_err("isp%d the write full flag of DMSC_RATIO_FIFO\n", isp->id);
++			isp_err_rl("isp%d the write full flag of DMSC_RATIO_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, DMSC_RATIO_FIFO_W_FULL);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, DMSC_RATIO_FIFO_R_EMP)) {
+-			vin_err("isp%d the read empty flag of DMSC_RATIO_FIFO\n", isp->id);
++			isp_err_rl("isp%d the read empty flag of DMSC_RATIO_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, DMSC_RATIO_FIFO_R_EMP);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, D3D_DIFF_FIFO_OV)) {
+-			vin_err("isp%d the overflow flag of D3D_DIFF_FIFO\n", isp->id);
++			isp_err_rl("isp%d the overflow flag of D3D_DIFF_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, D3D_DIFF_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, D3D_LP0_FIFO_OV)) {
+-			vin_err("isp%d the overflow flag of D3D_LP0_FIFO\n", isp->id);
++			isp_err_rl("isp%d the overflow flag of D3D_LP0_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, D3D_LP0_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, D3D_LP1_FIFO_OV)) {
+-			vin_err("isp%d the overflow flag of D3D_LP1_FIFO\n", isp->id);
++			isp_err_rl("isp%d the overflow flag of D3D_LP1_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, D3D_LP1_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, D3D_PCNT_FIFO_OV)) {
+-			vin_err("isp%d the overflow flag of D3D_PCNT_FIFO\n", isp->id);
++			isp_err_rl("isp%d the overflow flag of D3D_PCNT_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, D3D_PCNT_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, D3D_KPACK_FIFO_OV)) {
+-			vin_err("isp%d the overflow flag of D3D_KPACK_FIFO\n", isp->id);
++			isp_err_rl("isp%d the overflow flag of D3D_KPACK_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, D3D_KPACK_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, D3D_CRKB_FIFO_OV)) {
+-			vin_err("isp%d the overflow flag of D3D_CRKB_FIFO\n", isp->id);
++			isp_err_rl("isp%d the overflow flag of D3D_CRKB_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, D3D_CRKB_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status2(isp->id, D3D_LBC_FIFO_OV)) {
+-			vin_err("isp%d the overflow flag of D3D_LBC_FIFO\n", isp->id);
++			isp_err_rl("isp%d the overflow flag of D3D_LBC_FIFO\n", isp->id);
+ 			bsp_isp_clr_internal_status2(isp->id, D3D_LBC_FIFO_OV);
+ 		}
+ 		sunxi_isp_reset(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, WDMA_FIFO_FULL_PD)) {
+-		vin_err("isp%d wdma fifo full\n", isp->id);
++		isp_err_rl("isp%d wdma fifo full\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, WDMA_FIFO_FULL_PD);
+ 		if (bsp_isp_get_internal_status0(isp->id, WDMA_PLTM_LUM_FIFO_OV)) {
+-			vin_err("isp%d wdma fifo of pltm lum fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of pltm lum fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_PLTM_LUM_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, WDMA_PLTM_PKX_FIFO_OV)) {
+-			vin_err("isp%d wdma fifo of pltm ptk fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of pltm ptk fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_PLTM_PKX_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, WDMA_D3D_REC_FIFO_OV)) {
+-			vin_err("isp%d wdma fifo of d3d rec fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of d3d rec fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_D3D_REC_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, WDMA_D3D_KSTB_FIFO_OV)) {
+-			vin_err("isp%d wdma fifo of d3d ktsb fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of d3d ktsb fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_D3D_KSTB_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, WDMA_D3D_CNTR_FIFO_OV)) {
+-			vin_err("isp%d wdma fifo of d3d cntr fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of d3d cntr fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_D3D_CNTR_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, WDMA_D3D_CURK_FIFO_OV)) {
+-			vin_err("isp%d wdma fifo of d3d curk fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of d3d curk fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_D3D_CURK_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, WDMA_LBC_H4DDR_FIFO_OV)) {
+-			vin_err("isp%d wdma fifo of lbc head for ddr output fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of lbc head for ddr output fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_LBC_H4DDR_FIFO_OV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, WDMA_LBC_H4DT_FIFO_OV)) {
+-			vin_err("isp%d wdma fifo of lbc head for data fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of lbc head for data fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_LBC_H4DT_FIFO_OV);
+ 		}
+ 		sunxi_isp_reset(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, WDMA_OVER_BND_PD)) {
+-		vin_err("isp%d wdma over border\n", isp->id);
++		isp_err_rl("isp%d wdma over border\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, WDMA_OVER_BND_PD);
+ 		sunxi_isp_reset(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, RDMA_FIFO_FULL_PD)) {
+-		vin_err("isp%d rdma fifo full\n", isp->id);
++		isp_err_rl("isp%d rdma fifo full\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, RDMA_FIFO_FULL_PD);
+ 		if (bsp_isp_get_internal_status0(isp->id, RDMA_PLTM_PKX_FIFO_UV)) {
+-			vin_err("isp%d rdma fifo of pltm pkx fifo overflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of pltm pkx fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_PLTM_PKX_FIFO_UV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, RDMA_D3D_REC_FIFO_UV)) {
+-			vin_err("isp%d rdma fifo of d3d rec fifo overflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of d3d rec fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_D3D_REC_FIFO_UV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, RDMA_D3D_KSTB_FIFO_UV)) {
+-			vin_err("isp%d rdma fifo of d3d kstb fifo overflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of d3d kstb fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_D3D_KSTB_FIFO_UV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, RDMA_D3D_CNTR_FIFO_UV)) {
+-			vin_err("isp%d rdma fifo of d3d cntr fifo overflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of d3d cntr fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_D3D_CNTR_FIFO_UV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, RDMA_D3D_CURK_FIFO_UV)) {
+-			vin_err("isp%d rdma fifo of d3d curk fifo overflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of d3d curk fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_D3D_CURK_FIFO_UV);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, RDMA_D3D_PREK_FIFO_UV)) {
+-			vin_err("isp%d rdma fifo of d3d prek fifo overflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of d3d prek fifo overflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_D3D_PREK_FIFO_UV);
+ 		}
+ 		sunxi_isp_reset(isp);
+@@ -4153,369 +4160,369 @@
+ #else /* ISP_610 */
+ 	if (bsp_isp_get_irq_status(isp->id, LBC_ERROR_PD)) {
+ 		bsp_isp_clr_irq_status(isp->id, LBC_ERROR_PD);
+-		vin_err("isp%d lbc compress error\n", isp->id);
++		isp_err_rl("isp%d lbc compress error\n", isp->id);
+ 		__sunxi_isp_reset_v2(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, LBD_ERROR_PD)) {
+-		vin_err("isp%d lbd decompress error\n", isp->id);
++		isp_err_rl("isp%d lbd decompress error\n", isp->id);
+ 		if (bsp_isp_get_internal_status1(isp->id, LBD_DEC_LONG_ERROR))
+-			vin_err("isp%d the data for LBD decode is too long\n", isp->id);
++			isp_err_rl("isp%d the data for LBD decode is too long\n", isp->id);
+ 		if (bsp_isp_get_internal_status1(isp->id, LBD_DEC_SHORT_ERROR))
+-			vin_err("isp%d the data for LBD decode is too short\n", isp->id);
++			isp_err_rl("isp%d the data for LBD decode is too short\n", isp->id);
+ 		if (bsp_isp_get_internal_status1(isp->id, LBD_DEC_ERROR))
+-			vin_err("isp%d the data for LBD decode is error\n", isp->id);
++			isp_err_rl("isp%d the data for LBD decode is error\n", isp->id);
+ 		bsp_isp_clr_irq_status(isp->id, LBD_ERROR_PD);
+ 		__sunxi_isp_reset_v2(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, AHB_MBUS_W_PD)) {
+ 		bsp_isp_clr_irq_status(isp->id, AHB_MBUS_W_PD);
+-		vin_err("isp%d AHB and MBUS write conflict, lock id is %d\n", isp->id, bsp_isp_get_lock_id(isp->id));
++		isp_err_rl("isp%d AHB and MBUS write conflict, lock id is %d\n", isp->id, bsp_isp_get_lock_id(isp->id));
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, HB_SHORT_PD)) {
+ 		bsp_isp_clr_irq_status(isp->id, HB_SHORT_PD);
+-		vin_err("isp%d hblank short, hblank need morn than 128 cycles!\n", isp->id);
++		isp_err_rl("isp%d hblank short, hblank need morn than 128 cycles!\n", isp->id);
+ 		sunxi_isp_reset(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, FRAME_LOST_PD)) {
+ 		bsp_isp_clr_irq_status(isp->id, FRAME_LOST_PD);
+-		vin_err("isp%d frame lost!\n", isp->id);
++		isp_err_rl("isp%d frame lost!\n", isp->id);
+ 		sunxi_isp_reset(isp);
+ 		__sunxi_isp_reset_v3(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, CMB0_ACK_TO_PD)) {
+-		vin_err("isp%d combo0 ack to error!\n", isp->id);
++		isp_err_rl("isp%d combo0 ack to error!\n", isp->id);
+ 		if (bsp_isp_get_internal_cmb0(isp->id, ISP_ITCMB0_D2D_MOT_TO)) {
+-			vin_err("isp%d D2D motion arrive\n", isp->id);
++			isp_err_rl("isp%d D2D motion arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb0(isp->id, ISP_ITCMB0_D2D_BLK_DNR_TO)) {
+-			vin_err("isp%d D2D block dnr arrive\n", isp->id);
++			isp_err_rl("isp%d D2D block dnr arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb0(isp->id, ISP_ITCMB0_D3D_MOT_TO)) {
+-			vin_err("isp%d D3D motion arrive\n", isp->id);
++			isp_err_rl("isp%d D3D motion arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb0(isp->id, ISP_ITCMB0_D3D_KBA_TO)) {
+-			vin_err("isp%d D3D K/BLOCK/DNR/KBA info arrive\n", isp->id);
++			isp_err_rl("isp%d D3D K/BLOCK/DNR/KBA info arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb0(isp->id, ISP_ITCMB0_SHARP_MIX_RATIO_TO)) {
+-			vin_err("isp%d SHARP mixed ratio arrive\n", isp->id);
++			isp_err_rl("isp%d SHARP mixed ratio arrive\n", isp->id);
+ 		}
+ 		bsp_isp_clr_irq_status(isp->id, CMB0_ACK_TO_PD);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, CMB1_ACK_TO_PD)) {
+-		vin_err("isp%d combo1 ack to error!\n", isp->id);
++		isp_err_rl("isp%d combo1 ack to error!\n", isp->id);
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_D3D_KP_WR_TO)) {
+-			vin_err("isp%d D3D KP write arrive\n", isp->id);
++			isp_err_rl("isp%d D3D KP write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_D3D_KP_RD_TO)) {
+-			vin_err("isp%d D3D KP read arrive\n", isp->id);
++			isp_err_rl("isp%d D3D KP read arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_D3D_KM_MID0_WR_TO)) {
+-			vin_err("isp%d D3D KM MID0 write arrive\n", isp->id);
++			isp_err_rl("isp%d D3D KM MID0 write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_D3D_KM_MID1_WR_TO)) {
+-			vin_err("isp%d D3D KM MID1 write arrive\n", isp->id);
++			isp_err_rl("isp%d D3D KM MID1 write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_D3D_KM_MID2_WR_TO)) {
+-			vin_err("isp%d D3D KM MID2 write arrive\n", isp->id);
++			isp_err_rl("isp%d D3D KM MID2 write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_D3D_KM_MID0_RD_TO)) {
+-			vin_err("isp%d D3D KM MID0 read arrive\n", isp->id);
++			isp_err_rl("isp%d D3D KM MID0 read arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_D3D_KM_MID1_RD_TO)) {
+-			vin_err("isp%d D3D KM MID1 read arrive\n", isp->id);
++			isp_err_rl("isp%d D3D KM MID1 read arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_D3D_MOT_RST_WR_TO)) {
+-			vin_err("isp%d D3D KM Motion RST write arrive\n", isp->id);
++			isp_err_rl("isp%d D3D KM Motion RST write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_D3D_KST_RST_WR_TO)) {
+-			vin_err("isp%d D3D KST RST write arrive\n", isp->id);
++			isp_err_rl("isp%d D3D KST RST write arrive\n", isp->id);
+ 		}
+ 		//if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_D3D_MOT_INTP_TO)) {
+-		//	vin_err("isp%d D3D MOT INTP write arrive\n", isp->id);
++		//	isp_err_rl("isp%d D3D MOT INTP write arrive\n", isp->id);
+ 		//}
+ 		//if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_D3D_KBA_INTP_TO)) {
+-		//	vin_err("isp%d D3D KBA INTP write arrive\n", isp->id);
++		//	isp_err_rl("isp%d D3D KBA INTP write arrive\n", isp->id);
+ 		//}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_SHARP_TXT_RST_WR_TO)) {
+-			vin_err("isp%d SHARP texture RST write arrive\n", isp->id);
++			isp_err_rl("isp%d SHARP texture RST write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_SHARP_TXT_MID0_RD_TO)) {
+-			vin_err("isp%d SHARP texture MID0 read arrive\n", isp->id);
++			isp_err_rl("isp%d SHARP texture MID0 read arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_SHARP_TXT_MID1_RD_TO)) {
+-			vin_err("isp%d SHARP texture MID1 read arrive\n", isp->id);
++			isp_err_rl("isp%d SHARP texture MID1 read arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_SHARP_TXT_MID0_WR_TO)) {
+-			vin_err("isp%d SHARP texture MID0 write arrive\n", isp->id);
++			isp_err_rl("isp%d SHARP texture MID0 write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_SHARP_TXT_MID1_WR_TO)) {
+-			vin_err("isp%d SHARP texture MID1 write arrive\n", isp->id);
++			isp_err_rl("isp%d SHARP texture MID1 write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_SHARP_TXT_MID2_WR_TO)) {
+-			vin_err("isp%d SHARP texture MID2 write arrive\n", isp->id);
++			isp_err_rl("isp%d SHARP texture MID2 write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb1(isp->id, ISP_ITCMB1_AFK_WR_TO)) {
+-			vin_err("isp%d AFK write arrive\n", isp->id);
++			isp_err_rl("isp%d AFK write arrive\n", isp->id);
+ 		}
+ 		bsp_isp_clr_irq_status(isp->id, CMB1_ACK_TO_PD);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, CMB2_ACK_TO_PD)) {
+-		vin_err("isp%d combo2 ack to error!\n", isp->id);
++		isp_err_rl("isp%d combo2 ack to error!\n", isp->id);
+ 		if (bsp_isp_get_internal_cmb2(isp->id, ISP_ITCMB2_D3D_PCNT_RW_TO)) {
+-			vin_err("isp%d D3D PCNT read-write arrive\n", isp->id);
++			isp_err_rl("isp%d D3D PCNT read-write arrive\n", isp->id);
+ 		}
+ 		bsp_isp_clr_irq_status(isp->id, CMB2_ACK_TO_PD);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, CMB3_ACK_TO_PD)) {
+-		vin_err("isp%d combo3 ack to error!\n", isp->id);
++		isp_err_rl("isp%d combo3 ack to error!\n", isp->id);
+ 		if (bsp_isp_get_internal_cmb3(isp->id, ISP_ITCMB3_AWB_RD_TO)) {
+-			vin_err("isp%d awb read arrive\n", isp->id);
++			isp_err_rl("isp%d awb read arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb3(isp->id, ISP_ITCMB3_AWB_WR_TO)) {
+-			vin_err("isp%d awb write arrive\n", isp->id);
++			isp_err_rl("isp%d awb write arrive\n", isp->id);
+ 		}
+ 		bsp_isp_clr_irq_status(isp->id, CMB3_ACK_TO_PD);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, CMB4_ACK_TO_PD)) {
+-		vin_err("isp%d combo4 ack to error!\n", isp->id);
++		isp_err_rl("isp%d combo4 ack to error!\n", isp->id);
+ 		if (bsp_isp_get_internal_cmb4(isp->id, ISP_ITCMB4_AE0_ACC_RD_TO)) {
+-			vin_err("isp%d AE0 read arrive\n", isp->id);
++			isp_err_rl("isp%d AE0 read arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb4(isp->id, ISP_ITCMB4_AE1_ACC_RD_TO)) {
+-			vin_err("isp%d AE1 read arrive\n", isp->id);
++			isp_err_rl("isp%d AE1 read arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb4(isp->id, ISP_ITCMB4_AE2_ACC_RD_TO)) {
+-			vin_err("isp%d AE2 read arrive\n", isp->id);
++			isp_err_rl("isp%d AE2 read arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb4(isp->id, ISP_ITCMB4_AE0_ACC_WR_TO)) {
+-			vin_err("isp%d AE0 write arrive\n", isp->id);
++			isp_err_rl("isp%d AE0 write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb4(isp->id, ISP_ITCMB4_AE1_ACC_WR_TO)) {
+-			vin_err("isp%d AE1 write arrive\n", isp->id);
++			isp_err_rl("isp%d AE1 write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb4(isp->id, ISP_ITCMB4_AE2_ACC_WR_TO)) {
+-			vin_err("isp%d AE2 write arrive\n", isp->id);
++			isp_err_rl("isp%d AE2 write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb4(isp->id, ISP_ITCMB4_AE_OUT0_RD_TO)) {
+-			vin_err("isp%d AE out sram0 read arrive\n", isp->id);
++			isp_err_rl("isp%d AE out sram0 read arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb4(isp->id, ISP_ITCMB4_AE_OUT1_RD_TO)) {
+-			vin_err("isp%d AE out sram1 read arrive\n", isp->id);
++			isp_err_rl("isp%d AE out sram1 read arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb4(isp->id, ISP_ITCMB4_AE0_OUT_WR_TO)) {
+-			vin_err("isp%d AE0 out write arrive\n", isp->id);
++			isp_err_rl("isp%d AE0 out write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb4(isp->id, ISP_ITCMB4_AE1_OUT_WR_TO)) {
+-			vin_err("isp%d AE1 out write arrive\n", isp->id);
++			isp_err_rl("isp%d AE1 out write arrive\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_cmb4(isp->id, ISP_ITCMB4_AE2_OUT_WR_TO)) {
+-			vin_err("isp%d AE2 out write arrive\n", isp->id);
++			isp_err_rl("isp%d AE2 out write arrive\n", isp->id);
+ 		}
+ 		bsp_isp_clr_irq_status(isp->id, CMB4_ACK_TO_PD);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, CFG_ERROR_PD)) {
+ 		bsp_isp_clr_irq_status(isp->id, CFG_ERROR_PD);
+-		vin_err("isp%d configuration error, isp frame cnt is %d\n", isp->id, isp->isp_frame_number);
++		isp_err_rl("isp%d configuration error, isp frame cnt is %d\n", isp->id, isp->isp_frame_number);
+ 		if (bsp_isp_get_internal_status0(isp->id, VSYNC_ERROR)) {
+ 			bsp_isp_clr_internal_status0(isp->id, VSYNC_ERROR);
+-			vin_err("isp%d the input vsync signal is not matched with the input channel cfg\n", isp->id);
++			isp_err_rl("isp%d the input vsync signal is not matched with the input channel cfg\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, HSYNC_ERROR)) {
+ 			bsp_isp_clr_internal_status0(isp->id, HSYNC_ERROR);
+-			vin_err("isp%d the input hsync signal is not matched with the input channel cfg\n", isp->id);
++			isp_err_rl("isp%d the input hsync signal is not matched with the input channel cfg\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, DVLD_ERROR)) {
+ 			bsp_isp_clr_internal_status0(isp->id, DVLD_ERROR);
+-			vin_err("isp%d the dvld signal is not aligned among different input channels\n", isp->id);
++			isp_err_rl("isp%d the dvld signal is not aligned among different input channels\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, CH2_BTYPE_ERROR)) {
+ 			bsp_isp_clr_internal_status0(isp->id, CH2_BTYPE_ERROR);
+-			vin_err("isp%d the bytpe signal of channel 2 is changed\n", isp->id);
++			isp_err_rl("isp%d the bytpe signal of channel 2 is changed\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, CH1_BTYPE_ERROR)) {
+ 			bsp_isp_clr_internal_status0(isp->id, CH1_BTYPE_ERROR);
+-			vin_err("isp%d the bytpe signal of channel 1 is changed\n", isp->id);
++			isp_err_rl("isp%d the bytpe signal of channel 1 is changed\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, CH0_BTYPE_ERROR)) {
+ 			bsp_isp_clr_internal_status0(isp->id, CH0_BTYPE_ERROR);
+-			vin_err("isp%d the bytpe signal of channel 0 is changed\n", isp->id);
++			isp_err_rl("isp%d the bytpe signal of channel 0 is changed\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, TWO_BYTE_ERROR)) {
+ 			bsp_isp_clr_internal_status0(isp->id, TWO_BYTE_ERROR);
+-			vin_err("isp%d two byte input mode encountered\n", isp->id);
++			isp_err_rl("isp%d two byte input mode encountered\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, WIDTH_ERROR)) {
+ 			bsp_isp_clr_internal_status0(isp->id, WIDTH_ERROR);
+-			vin_err("isp%d width error\n", isp->id);
++			isp_err_rl("isp%d width error\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, HEIGHT_ERROR)) {
+ 			bsp_isp_clr_internal_status0(isp->id, HEIGHT_ERROR);
+-			vin_err("isp%d height error\n", isp->id);
++			isp_err_rl("isp%d height error\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, FMT_CHG_ERROR)) {
+ 			bsp_isp_clr_internal_status0(isp->id, FMT_CHG_ERROR);
+-			vin_err("isp%d the bayer format is changed when d3d is open\n", isp->id);
++			isp_err_rl("isp%d the bayer format is changed when d3d is open\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, AE_OUT_OF_PICTURE)) {
+ 			bsp_isp_clr_internal_status0(isp->id, AE_OUT_OF_PICTURE);
+-			vin_err("isp%d ae out of picture\n", isp->id);
++			isp_err_rl("isp%d ae out of picture\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, AWB_OUT_OF_PICTURE)) {
+ 			bsp_isp_clr_internal_status0(isp->id, AWB_OUT_OF_PICTURE);
+-			vin_err("isp%d awb out of picture\n", isp->id);
++			isp_err_rl("isp%d awb out of picture\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, AWB_WIN_PIXEL_NUM_OVER)) {
+ 			bsp_isp_clr_internal_status0(isp->id, AWB_WIN_PIXEL_NUM_OVER);
+-			vin_err("isp%d awb windows pixel number is over\n", isp->id);
++			isp_err_rl("isp%d awb windows pixel number is over\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status0(isp->id, STC_WIN_W_ERROR)) {
+ 			bsp_isp_clr_internal_status0(isp->id, STC_WIN_W_ERROR);
+-			vin_err("isp%d statistic window is less than 16 error\n", isp->id);
++			isp_err_rl("isp%d statistic window is less than 16 error\n", isp->id);
+ 		}
+ 		sunxi_isp_reset(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, INTER_FIFO_FULL_PD)) {
+-		vin_err("isp%d internal fifo full\n", isp->id);
++		isp_err_rl("isp%d internal fifo full\n", isp->id);
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_GCA_OV)) {
+-			vin_err("isp%d GCA fifo overflow\n", isp->id);
++			isp_err_rl("isp%d GCA fifo overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_CTC_OV)) {
+-			vin_err("isp%d CTC fifo overflow\n", isp->id);
++			isp_err_rl("isp%d CTC fifo overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_D3D_DIFF_OV)) {
+-			vin_err("isp%d D3D DIFF overflow\n", isp->id);
++			isp_err_rl("isp%d D3D DIFF overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_D3D_LP0_OV)) {
+-			vin_err("isp%d D3D LP0 overflow\n", isp->id);
++			isp_err_rl("isp%d D3D LP0 overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_D3D_LP1_OV)) {
+-			vin_err("isp%d D3D LP1 overflow\n", isp->id);
++			isp_err_rl("isp%d D3D LP1 overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_D3D_KPACK_OV)) {
+-			vin_err("isp%d D3D KPACK overflow\n", isp->id);
++			isp_err_rl("isp%d D3D KPACK overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_D3D_CURK_OV)) {
+-			vin_err("isp%d D3D CURK overflow\n", isp->id);
++			isp_err_rl("isp%d D3D CURK overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_D3D_KSTP_OV)) {
+-			vin_err("isp%d D3D KSTP overflow\n", isp->id);
++			isp_err_rl("isp%d D3D KSTP overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_D3D_BLK_DNR_OV)) {
+-			vin_err("isp%d D3D BLK DNR overflow\n", isp->id);
++			isp_err_rl("isp%d D3D BLK DNR overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_DMSC_RGB_OV)) {
+-			vin_err("isp%d DMSC RGB overflow\n", isp->id);
++			isp_err_rl("isp%d DMSC RGB overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_DMSC_RGB_UV)) {
+-			vin_err("isp%d DMSC RGB underflow\n", isp->id);
++			isp_err_rl("isp%d DMSC RGB underflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_DMSC_RATIO_OV)) {
+-			vin_err("isp%d DMSC RATIO overflow\n", isp->id);
++			isp_err_rl("isp%d DMSC RATIO overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_DMSC_RATIO_UV)) {
+-			vin_err("isp%d DMSC RATIO underflow\n", isp->id);
++			isp_err_rl("isp%d DMSC RATIO underflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_LCA_BAYER_OV)) {
+-			vin_err("isp%d LCA BAYER overflow\n", isp->id);
++			isp_err_rl("isp%d LCA BAYER overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_LCA_BAYER_UV)) {
+-			vin_err("isp%d LCA BAYER underflow\n", isp->id);
++			isp_err_rl("isp%d LCA BAYER underflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_LCA_RGB_OV)) {
+-			vin_err("isp%d LCA RGB overflow\n", isp->id);
++			isp_err_rl("isp%d LCA RGB overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_LCA_RGB_UV)) {
+-			vin_err("isp%d LCA RGB underflow\n", isp->id);
++			isp_err_rl("isp%d LCA RGB underflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_SHARP_BAYER_OV)) {
+-			vin_err("isp%d SHARP BAYER overflow\n", isp->id);
++			isp_err_rl("isp%d SHARP BAYER overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_fifo(isp->id, ISP_ITFIFO_SHARP_HSV_OV)) {
+-			vin_err("isp%d SHARP HSV overflow\n", isp->id);
++			isp_err_rl("isp%d SHARP HSV overflow\n", isp->id);
+ 		}
+ 		bsp_isp_clr_irq_status(isp->id, INTER_FIFO_FULL_PD);
+ 		sunxi_isp_reset(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, WDMA_FIFO_FULL_PD)) {
+ 		bsp_isp_clr_irq_status(isp->id, WDMA_FIFO_FULL_PD);
+-		vin_err("isp%d wdma fifo full\n", isp->id);
++		isp_err_rl("isp%d wdma fifo full\n", isp->id);
+ 		if (bsp_isp_get_internal_status1(isp->id, WDMA_D3D_REC_FIFO_OV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_D3D_REC_FIFO_OV);
+-			vin_err("isp%d wdma fifo of d3d rec fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of d3d rec fifo overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, WDMA_LBC_H4DDR_FIFO_OV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_LBC_H4DDR_FIFO_OV);
+-			vin_err("isp%d wdma fifo of lbc head for ddr output fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of lbc head for ddr output fifo overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, WDMA_LBC_H4DT_FIFO_OV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_LBC_H4DT_FIFO_OV);
+-			vin_err("isp%d wdma fifo of lbc head for data fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of lbc head for data fifo overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, WDMA_D2D_REC_FIFO_OV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_D2D_REC_FIFO_OV);
+-			vin_err("isp%d wdma fifo of d2d rec fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of d2d rec fifo overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, WDMA_D3D_CURK_FIFO_OV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_D3D_CURK_FIFO_OV);
+-			vin_err("isp%d wdma fifo of d3d curk fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of d3d curk fifo overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, WDMA_D3D_CNTR_FIFO_OV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_D3D_CNTR_FIFO_OV);
+-			vin_err("isp%d wdma fifo of d3d cntr fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of d3d cntr fifo overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, WDMA_PLTM_PKX_FIFO_OV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_PLTM_PKX_FIFO_OV);
+-			vin_err("isp%d wdma fifo of pltm ptk fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of pltm ptk fifo overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, WDMA_PLTM_LUM_FIFO_OV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_PLTM_LUM_FIFO_OV);
+-			vin_err("isp%d wdma fifo of pltm lum fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of pltm lum fifo overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, WDMA_AE_FIFO_OV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_AE_FIFO_OV);
+-			vin_err("isp%d wdma fifo of AE fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of AE fifo overflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, WDMA_AWB_FIFO_OV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, WDMA_AWB_FIFO_OV);
+-			vin_err("isp%d wdma fifo of AWB fifo overflow\n", isp->id);
++			isp_err_rl("isp%d wdma fifo of AWB fifo overflow\n", isp->id);
+ 		}
+ 		__sunxi_isp_frame_loss(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, WDMA_OVER_BND_PD)) {
+ 		bsp_isp_clr_irq_status(isp->id, WDMA_OVER_BND_PD);
+-		vin_err("isp%d wdma over border\n", isp->id);
++		isp_err_rl("isp%d wdma over border\n", isp->id);
+ 		sunxi_isp_reset(isp);
+ 	}
+ 	if (bsp_isp_get_irq_status(isp->id, RDMA_FIFO_EMPTY_PD)) {
+ 		bsp_isp_clr_irq_status(isp->id, RDMA_FIFO_EMPTY_PD);
+-		vin_err("isp%d rdma fifo underflow\n", isp->id);
++		isp_err_rl("isp%d rdma fifo underflow\n", isp->id);
+ 		if (bsp_isp_get_internal_status1(isp->id, RDMA_D3D_REC_FIFO_UV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_D3D_REC_FIFO_UV);
+-			vin_err("isp%d rdma fifo of d3d rec fifo underflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of d3d rec fifo underflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, RDMA_D2D_REC_FIFO_UV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_D2D_REC_FIFO_UV);
+-			vin_err("isp%d rdma fifo of d2d rec fifo underflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of d2d rec fifo underflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, RDMA_D3D_CHNK_ITP_TO)) {
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_D3D_CHNK_ITP_TO);
+-			vin_err("isp%d rdma fifo of d3d curk interpolation fifo underflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of d3d curk interpolation fifo underflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, RDMA_D3D_CURK_FIFO_UV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_D3D_CURK_FIFO_UV);
+-			vin_err("isp%d rdma fifo of d3d curk fifo underflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of d3d curk fifo underflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, RDMA_D3D_CNTR_FIFO_UV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_D3D_CNTR_FIFO_UV);
+-			vin_err("isp%d rdma fifo of d3d cntr fifo underflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of d3d cntr fifo underflow\n", isp->id);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, RDMA_D3D_PREK_FIFO_UV)) {
+-			vin_err("isp%d rdma fifo of d3d prek fifo underflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of d3d prek fifo underflow\n", isp->id);
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_D3D_PREK_FIFO_UV);
+ 		}
+ 		if (bsp_isp_get_internal_status1(isp->id, RDMA_PLTM_PKX_FIFO_UV)) {
+ 			bsp_isp_clr_internal_status0(isp->id, RDMA_PLTM_PKX_FIFO_UV);
+-			vin_err("isp%d rdma fifo of pltm pkx fifo underflow\n", isp->id);
++			isp_err_rl("isp%d rdma fifo of pltm pkx fifo underflow\n", isp->id);
+ 		}
+ 		__sunxi_isp_frame_loss(isp);
+ 	}
+@@ -4706,6 +4713,8 @@
+ #endif
+ 	return IRQ_HANDLED;
+ }
++#undef isp_err_rl
++
+ 
+ #if !IS_ENABLED(CONFIG_VIN_INIT_MELIS)
+ #if defined ISP_610

@@ -1,0 +1,9 @@
+config PY32_I2C_BRIDGE
+	tristate "reGoggles PY32F031 camera-2 I2C forward bridge"
+	depends on I2C
+	help
+	  A PY32F031 MCU on the camera-2 board (both SC1220IOT sensors strap
+	  to the same 0x10) speaks the samd21-bridge-v2.1 FWD mailbox at TWI1
+	  address 0x11. This driver registers a standard i2c_adapter on top
+	  of the mailbox so the sensor binds at its native address on the
+	  forwarded bus. Bus number is pinned via a DT alias (i2cN = &py32).

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-2.0
+config SAMD21_BRIDGE
+	tristate "reGoggles MODULE2 SAMD21 IO bridge"
+	depends on I2C
+	select GPIOLIB
+	select PWM
+	select IIO
+	help
+	  I2C driver for the SAMD21 companion MCU on the reGoggles MODULE2
+	  board. Bridges the downstream expansion bus: 8 GPIO lines
+	  (gpiochip), 4 PWM channels (pwmchip), 4 ADC channels (IIO) and a
+	  forwarded I2C master port, all reached over the shared camera I2C
+	  bus, plus version/state attributes in sysfs.
+
+	  Say M to build it as a module (recommended while the module is
+	  being brought up: it can be reloaded without reflashing).

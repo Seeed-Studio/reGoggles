@@ -1,0 +1,19 @@
+config IIO_LSM6DSV
+	tristate "ST LSM6DSVQTR 6-axis IMU (clean driver with FSYNC)"
+	depends on I2C
+	depends on REGMAP_I2C
+	help
+	  Say yes here to build support for the ST LSM6DSVQTR 6-axis
+	  IMU sensor. This is a clean-room driver written to the DSV
+	  datasheet (not the generic st_lsm6dsx which targets the
+	  older LSM6DSL/DSM register map).
+
+	  The driver provides:
+	  - Accelerometer + gyroscope IIO channels
+	  - 32-bit hardware timestamp (21.75 µs/LSB) via sysfs
+	  - DEN/FSYNC input on INT2 pin for camera XVS sync
+	  - DT-configurable ODR, DEN enable, timestamp enable
+
+	  This driver is used on the reGoggles EVT2 glasses where
+	  two LSM6DSVQTR sensors sit on TWI2 (IMU1 at 0x6B body,
+	  IMU2 at 0x6A power board).

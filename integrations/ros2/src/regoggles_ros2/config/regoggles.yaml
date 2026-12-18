@@ -1,0 +1,77 @@
+# reGoggles ROS2 bridge parameters.
+#
+# The password is NOT here: export REGOGGLES_PW (or REGOGGLES_TOKEN) in the
+# shell that launches the nodes. Each node section only declares the keys it
+# uses, so add overrides to the section of the node you are tuning.
+#
+# Camera note: cam0 is the built-in camera on the right side of the glasses.
+# The external left camera (cam1) is not connected yet; keep camera_id: 0.
+
+regoggles_imu:
+  ros__parameters:
+    device_host: "192.168.9.1"
+    device_port: 80
+    imu_ids: [0, 1]
+    imu_odr: 120
+    strict_imu: false
+    imu_fallback_after_s: 3.0
+    imu_poll_hz: 50.0
+    imu_poll_ids: ""       # force point-read polling for ids, e.g. "1"; empty = auto fallback
+    frame_prefix: "regoggles"
+    accel_covariance: 0.001
+    gyro_covariance: 0.00001
+    resync_period_s: 600.0
+
+regoggles_camera:
+  ros__parameters:
+    device_host: "192.168.9.1"
+    device_port: 80
+    camera_ids: [0, 1]      # 0 = built-in right, 1 = external left (hot-pluggable)
+    camera_width: 1280
+    camera_height: 720
+    camera_fps: 30
+    camera_bitrate: 4000000
+    camera_publish_raw: false
+    camera_publish_compressed: true
+    camera_jpeg_quality: 85
+    camera_info_url: ""
+    camera_info_url_cam1: ""
+    camera_time_source: "rtsp_pts"
+    camera_rtsp_protocols: "udp"
+    camera_rtsp_latency_ms: 200
+    camera_restart_backoff_s: 1.0
+    camera_watchdog_s: 10.0
+    frame_prefix: "regoggles"
+    resync_period_s: 600.0
+
+regoggles_audio:
+  ros__parameters:
+    device_host: "192.168.9.1"
+    device_port: 80
+    audio_auto_record: true
+    audio_record_s: 10.0
+    audio_interval_s: 1.0
+    audio_mics: [0, 1]
+    audio_gain_db: 0
+    audio_enc: false
+    audio_chunk_ms: 100
+    audio_publish_realtime: false
+    audio_keep_files: false
+    frame_prefix: "regoggles"
+    resync_period_s: 600.0
+
+regoggles_control:
+  ros__parameters:
+    device_host: "192.168.9.1"
+    device_port: 80
+    control_allow_photo: true
+    control_allow_record: true
+    control_allow_capture: true
+    resync_period_s: 600.0
+
+regoggles_health:
+  ros__parameters:
+    device_host: "192.168.9.1"
+    device_port: 80
+    health_period_s: 5.0
+    resync_period_s: 600.0

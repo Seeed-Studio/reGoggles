@@ -1,0 +1,30 @@
+Subject: udc: sun252iw1 — no STALL on SET_INTERFACE for interface 2
+
+The vendor driver answers SET_INTERFACE itself — with STALL, never reaching
+the gadget driver — when the target is interface 2, altsetting 0 or 1, with
+no data stage: Android's open accessory mode sends exactly that for its audio
+interface and the gadget of that day could not handle it. The vendor already
+compiles the special case out on sun300iw1.
+
+Any composite whose third interface has two altsettings hits it. NCM next to
+adb is one: adb is interface 0, NCM control 1, NCM data 2, and the host's
+cdc_ncm fails on its first SET_INTERFACE ("bind() failure", no USB network on
+the host) while the gadget side never sees the request. Compiled out on
+sun252iw1 as well; an altsetting a function does not have still stalls, by
+the gadget core.
+
+---
+ bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c |    2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+--- a/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c
++++ b/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c
+@@ -1379,7 +1379,7 @@
+ 			DMSG_DBG_UDC("USB_REQ_SET_INTERFACE ...\n");
+ 
+ 			if (crq->bRequestType == USB_RECIP_INTERFACE) {
+-#if !IS_ENABLED(CONFIG_ARCH_SUN300IW1)
++#if !IS_ENABLED(CONFIG_ARCH_SUN300IW1) && !IS_ENABLED(CONFIG_ARCH_SUN252IW1)
+ 				DMSG_DBG_UDC("broken set_interface (%d/%d/%d)\n",
+ 					     crq->wLength, crq->wValue, crq->wIndex);
+ 				/*

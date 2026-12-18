@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title>Camera pipeline</title>
+<desc>Camera 0 and the external Camera 1 feed VIN, ISP, and VENC. Outputs are RTSP, WebRTC preview, photos, and capture-session MP4 files.</desc>
+<defs>
+  <filter id="card-shadow" x="-12%" y="-12%" width="124%" height="132%">
+    <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+</defs>
+<rect width="960" height="470" rx="16" fill="#FFFFFF"/>
+<text x="42" y="44" font-size="20" fill="#0F172A" font-weight="700" text-anchor="start">Camera pipeline</text>
+<text x="42" y="66" font-size="12" fill="#64748B" font-weight="400" text-anchor="start">Two cameras share the VIN → ISP → VENC path; streaming, photos, and recording are separate outputs.</text>
+<rect x="24" y="96" width="190" height="214" rx="12" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.25"/>
+<text x="40" y="120" font-size="11.5" fill="#5B21B6" font-weight="700" text-anchor="start" letter-spacing="0.8">INPUTS</text>
+<rect x="40" y="132" width="158" height="76" rx="12" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.25"/>
+<rect x="40" y="132" width="5" height="76" rx="2.5" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<text x="119.0" y="158.7275" font-size="13.5" fill="#5B21B6" font-weight="700" text-anchor="middle">Camera 0</text>
+<text x="119.0" y="176.2525" font-size="10.8" fill="#5B21B6" font-weight="400" text-anchor="middle">built-in 12 MP</text>
+<text x="119.0" y="191.9125" font-size="10.8" fill="#5B21B6" font-weight="400" text-anchor="middle">right side</text>
+<rect x="40" y="216" width="158" height="76" rx="12" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.25"/>
+<rect x="40" y="216" width="5" height="76" rx="2.5" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<text x="119.0" y="242.7275" font-size="13.5" fill="#5B21B6" font-weight="700" text-anchor="middle">Camera 1</text>
+<text x="119.0" y="260.2525" font-size="10.8" fill="#5B21B6" font-weight="400" text-anchor="middle">module · MIPI CSI</text>
+<text x="119.0" y="275.9125" font-size="10.8" fill="#5B21B6" font-weight="400" text-anchor="middle">hot-pluggable</text>
+<rect x="236" y="136" width="152" height="134" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25" filter="url(#card-shadow)"/>
+<rect x="236" y="136" width="5" height="134" rx="2.5" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<text x="312.0" y="192.505" font-size="15" fill="#0F172A" font-weight="700" text-anchor="middle">VIN</text>
+<text x="312.0" y="210.355" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">video input</text>
+<text x="312.0" y="225.725" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">frame timestamps</text>
+<rect x="410" y="136" width="152" height="134" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25" filter="url(#card-shadow)"/>
+<rect x="410" y="136" width="5" height="134" rx="2.5" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<text x="486.0" y="192.505" font-size="15" fill="#0F172A" font-weight="700" text-anchor="middle">ISP</text>
+<text x="486.0" y="210.355" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">AI-ISP</text>
+<text x="486.0" y="225.725" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">exposure · color</text>
+<rect x="584" y="136" width="152" height="134" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25" filter="url(#card-shadow)"/>
+<rect x="584" y="136" width="5" height="134" rx="2.5" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<text x="660.0" y="192.505" font-size="15" fill="#0F172A" font-weight="700" text-anchor="middle">VENC</text>
+<text x="660.0" y="210.355" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">H.264 / H.265</text>
+<text x="660.0" y="225.725" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">MP4 timing</text>
+<line x1="214" y1="200" x2="228.8" y2="200.0" stroke="#7C3AED" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="236.0,200.0 227.0,196.2 227.0,203.8" fill="#7C3AED"/>
+<line x1="388" y1="200" x2="402.8" y2="200.0" stroke="#7C3AED" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="410.0,200.0 401.0,196.2 401.0,203.8" fill="#7C3AED"/>
+<line x1="562" y1="200" x2="576.8" y2="200.0" stroke="#7C3AED" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="584.0,200.0 575.0,196.2 575.0,203.8" fill="#7C3AED"/>
+<line x1="736" y1="200" x2="752.8" y2="200.0" stroke="#7C3AED" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="760.0,200.0 751.0,196.2 751.0,203.8" fill="#7C3AED"/>
+<rect x="760" y="96" width="176" height="214" rx="12" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.25"/>
+<text x="776" y="120" font-size="11.5" fill="#5B21B6" font-weight="700" text-anchor="start" letter-spacing="0.8">OUTPUTS</text>
+<rect x="776" y="132" width="89.996" height="28" rx="8" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1"/>
+<text x="820.998" y="149.99" font-size="11.4" fill="#5B21B6" font-weight="500" text-anchor="middle">RTSP stream</text>
+<rect x="776" y="166" width="105.044" height="28" rx="8" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1"/>
+<text x="828.522" y="183.99" font-size="11.4" fill="#5B21B6" font-weight="500" text-anchor="middle">WebRTC preview</text>
+<rect x="776" y="200" width="94.10000000000001" height="28" rx="8" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1"/>
+<text x="823.05" y="217.99" font-size="11.4" fill="#5B21B6" font-weight="500" text-anchor="middle">Photo (JPEG)</text>
+<rect x="776" y="234" width="89.76799999999999" height="28" rx="8" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1"/>
+<text x="820.884" y="251.99" font-size="11.4" fill="#5B21B6" font-weight="500" text-anchor="middle">MP4 + .timing</text>
+<rect x="776" y="268" width="77.912" height="28" rx="8" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1"/>
+<text x="814.956" y="285.99" font-size="11.4" fill="#5B21B6" font-weight="500" text-anchor="middle">Thumbnails</text>
+<rect x="24" y="330" width="912" height="98" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.25"/>
+<text x="40" y="354" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">CONSTRAINTS</text>
+<text x="40" y="380.0" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start">Camera 1 and the ToF module share a MIPI path: the two are mutually exclusive.</text>
+<text x="40" y="397.25" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start">Photos use a separate single-buffer path so the main video stream keeps running.</text>
+<text x="40" y="414.5" font-size="11.5" fill="#334155" font-weight="400" text-anchor="start">RTSP is UDP; WebRTC uses libpeer and accepts up to four viewers per stream.</text>
+</svg>

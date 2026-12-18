@@ -1,0 +1,26 @@
+#!/bin/sh
+# iod — reGoggles IO extension module service. Plain-sh (busybox init
+# compatible). ubusd (S02ubusd) must be up first. A board without the
+# SAMD21 module still gets the object: io.status answers present=false,
+# the hardware methods -409.
+DAEMON=/usr/sbin/regoggles-iod
+
+case "$1" in
+	start|boot)
+		# ignores HUP so a start from ssh/adb outlives that session
+		( trap "" HUP; "$DAEMON" >/tmp/regoggles-iod.log 2>&1; rc=$?; \
+		  [ "$rc" -ne 0 ] && [ "$rc" -ne 143 ] && /usr/sbin/regoggles-crashlog iod "$rc" /tmp/regoggles-iod.log ) &
+		;;
+	stop)
+		killall regoggles-iod 2>/dev/null
+		;;
+	restart)
+		"$0" stop
+		sleep 1
+		"$0" start
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart}" >&2
+		exit 1
+		;;
+esac

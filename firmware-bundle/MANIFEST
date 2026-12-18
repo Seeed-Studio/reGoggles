@@ -1,0 +1,3 @@
+wq 2026121401 usr/share/regoggles/firmware/wq.bin 6e54293727841a7a8ed0af73078c34b749902f94ec5531a3c5b0062744d19ff8
+py32 0x53 usr/share/regoggles/firmware/py32.bin 0a6eb9d14b6b1c8902e6689ee5799d71ad29984d2c07e9d2b9ba98e8eec8d6bd
+samd21 26121606 usr/share/regoggles/firmware/samd21.bin d2681c1b7719b7b2fd5b3065afebac8401b8e224c06c51e0c22afad41ae03843

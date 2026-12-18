@@ -1,0 +1,29 @@
+From: reGoggles EVT2 bring-up
+Subject: [PATCH] vin: accept the pipeline-negotiated mbus format in try_format
+
+Upstream loop demands the post-walk mbus code equal the pre-walk code;
+the entities legitimately transform it (sensor raw Bayer -> VIN YUV via
+ISP+scaler), so every candidate fails and S_FMT returns EINVAL. Accept
+the negotiated format as-is (continue -> break). Needed for the rv64
+camera (board-verified since 619354b); was previously an uncommitted
+SDK-local edit - captured here so a fresh clone reproduces the image.
+
+diff --git a/bsp/drivers/vin/vin-video/vin_video.c b/bsp/drivers/vin/vin-video/vin_video.c
+index 5fb0567a..d88f2a3f 100644
+--- a/bsp/drivers/vin/vin-video/vin_video.c
++++ b/bsp/drivers/vin/vin-video/vin_video.c
+@@ -1823,8 +1823,12 @@ static int vin_pipeline_try_format(struct vin_core *vinc,
+ 		}
+ 		mutex_unlock(&vinc->vid_cap.vdev.entity.graph_obj.mdev->graph_mutex);
+ 		media_graph_walk_cleanup(&graph);
+-		if (sfmt.format.code != tfmt->code)
+-			continue;
++		/* The pipeline entities legitimately transform the mbus code
++		 * (sensor outputs raw Bayer, VIN outputs YUV/RGB via the ISP
++		 * and scaler). Requiring the post-walk code to equal the
++		 * pre-walk code makes the loop try every format and fail.
++		 * Accept the pipeline's negotiated format as-is. */
++		break;
+ 
+ 		if (ffmt->mbus_code)
+ 			sfmt.format.code = ffmt->mbus_code;

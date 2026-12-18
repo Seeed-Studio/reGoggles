@@ -1,0 +1,38 @@
+#!/bin/sh
+#
+# Load mpp modules....
+#
+
+MODULES_DIR="/lib/modules/`uname -r`"
+
+start() {
+	if [ -e /sys/class/remoteproc/remoteproc0/state ]; then
+		# auto-boot may have started it already ("running"); starting a
+		# running rproc returns EINVAL and shells print "write error"
+		fgrep -sqe attached -e running /sys/class/remoteproc/remoteproc0/state || {
+			echo start > /sys/class/remoteproc/remoteproc0/state
+		}
+	fi
+}
+
+stop() {
+    printf "AMP exit"
+}
+
+case "$1" in
+    start)
+	start
+	;;
+    stop)
+	stop
+	;;
+    restart|reload)
+	stop
+	start
+	;;
+  *)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+esac
+
+exit $?

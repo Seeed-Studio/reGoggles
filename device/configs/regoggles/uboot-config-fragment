@@ -1,0 +1,24 @@
+# A/B OTA slot rollback watchdog (re-derived 2026-11-04; verify on THIS
+# board — do not trust the pre-restart notes blindly):
+# - bootcount_env gates ALL of it on the `upgrade_available` env var
+#   (DENX convention): without it bootcount_load() returns 0 and
+#   bootcount_error() is never true, so altbootcmd never runs. env.cfg
+#   sets upgrade_available=1.
+# - The limit comes from env `bootlimit`; this compiled value is only the
+#   fallback (the stock BSP default is 0 = disabled).
+# - This U-Boot has no Hush parser: altbootcmd must reference an
+#   UNCONDITIONAL env script (switch_to_A/B in env.cfg).
+CONFIG_BOOTCOUNT_LIMIT=y
+CONFIG_BOOTCOUNT_ENV=y
+CONFIG_BOOTCOUNT_BOOTLIMIT=3
+
+# RV64 boot chain (mandatory): the vendor defconfig sun252iw1p1_v861_defconfig
+# carries no arch line, so u-boot's Kconfig default selects ARCH_RV32I with the
+# ilp32 link script — the whole boot chain comes up in rv32 and the kernel
+# (rv64) dies on its first RV64-only instruction (addiw in head.S,
+# EPC+0x124, observed on the EVT2 hardware 2026-10-23). These appended lines
+# (setup.sh appends after the vendor lines; last assignment wins in kconfig)
+# flip u-boot to lp64. brandy build.sh derives the arch from the resulting
+# .config and switches to the riscv64 toolchain on its own.
+CONFIG_ARCH_RV64I=y
+CONFIG_SYS_LDSCRIPT="bsp/arch/riscv/mach-sunxi/u-boot-lp64.lds"

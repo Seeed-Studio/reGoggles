@@ -1,0 +1,28 @@
+From: reGoggles EVT2 bring-up
+Subject: [PATCH] misc: register the PY32F031 camera-2 I2C forward bridge
+
+Wire the reGoggles py32-i2c-bridge driver (shipped via rsync at
+bsp/drivers/misc/py32-i2c-bridge/) into misc Kconfig and Makefile. The
+driver turns the MCU's SAMD21-v2.1-style FWD mailbox at TWI1 0x11 into a
+standard i2c_adapter so camera-2's sensor binds at its native 0x10 on
+the forwarded bus.
+
+--- a/bsp/drivers/misc/Kconfig
++++ b/bsp/drivers/misc/Kconfig
+@@ -33,4 +33,7 @@
+ #reGoggles MODULE2 SAMD21 IO bridge (gpio/pwm/adc/i2c-fwd over I2C)
+ source "$(BSP_TOP)drivers/misc/samd21-bridge/Kconfig"
+ 
++#reGoggles camera-2 PY32F031 I2C forward bridge (mailbox @TWI1 0x11)
++source "$(BSP_TOP)drivers/misc/py32-i2c-bridge/Kconfig"
++
+ endmenu
+--- a/bsp/drivers/misc/Makefile
++++ b/bsp/drivers/misc/Makefile
+@@ -23,4 +23,6 @@
+ obj-y += sunxi-tvutils/
+ obj-y += tiger-reg/#reGoggles MODULE2 SAMD21 IO bridge
+ obj-$(CONFIG_SAMD21_BRIDGE) += samd21-bridge/
++#reGoggles camera-2 PY32F031 I2C forward bridge
++obj-$(CONFIG_PY32_I2C_BRIDGE) += py32-i2c-bridge/
+ 

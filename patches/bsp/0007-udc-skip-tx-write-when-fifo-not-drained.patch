@@ -1,0 +1,50 @@
+Subject: udc: skip TX write when FIFO not drained — fixes NCM stall clusters
+
+The PIO next-transfer path busy-waits up to 5ms for the TX FIFO to drain
+before writing the next queued request. On timeout it wrote the request
+into the still-full FIFO anyway, corrupting the endpoint and cascading
+into "ep(1) wait for fifo empty timeout" clusters — visible as ~30s
+periodic stutter on NCM-over-Windows hosts (bench 2026-10-12).
+
+Fix: on timeout leave the request queued instead. The TX endpoint
+interrupt (sunxi_udc_handle_ep) services the queue once the host drains
+the FIFO. Wait budget cut 5ms -> 1ms since the queue path makes the long
+wait pointless.
+---
+ bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c | 22 ++++++++++++++++++++--
+ 1 file changed, 20 insertions(+), 2 deletions(-)
+
+diff --git a/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c b/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c
+@@ -2082,13 +2082,29 @@
+ 				while (USBC_Dev_IsWriteDataReady_FifoEmpty(
+ 						dev->sunxi_udc_io->usb_bsp_hdle,
+ 						USBC_EP_TYPE_TX)) {
+-					if (++count > 1000) {
++					if (++count > 200) {
+ 						DMSG_WARN("wrn: ep(%d) wait for fifo empty timeout\n", ep->num);
+ 						break;
+ 					}
+ 					udelay(5);
+ 				}
+-				sunxi_udc_write_fifo(ep, req_next);
++				if (USBC_Dev_IsWriteDataReady_FifoEmpty(
++						dev->sunxi_udc_io->usb_bsp_hdle,
++						USBC_EP_TYPE_TX)) {
++					/* Host is not polling this IN endpoint
++					 * right now (bursty host scheduling).
++					 * Do NOT write the next request into a
++					 * still-full FIFO — that corrupts the
++					 * endpoint and cascades into stall
++					 * clusters (NCM stutter over Windows
++					 * hosts, bench 2026-10-12). Leave the
++					 * request queued; the TX FIFO-empty
++					 * interrupt picks it up once the host
++					 * drains the FIFO. */
++					req_next = NULL;
++				} else {
++					sunxi_udc_write_fifo(ep, req_next);
++				}
+ 			} else if (((ep->bEndpointAddress & USB_DIR_IN) == 0)
+ 				&& USBC_Dev_IsReadDataReady(
+ 						dev->sunxi_udc_io->usb_bsp_hdle,
+

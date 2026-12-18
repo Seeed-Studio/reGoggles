@@ -1,0 +1,28 @@
+From: reGoggles EVT2 bring-up
+Subject: [PATCH] hostapd: force 802.11ac/ax into wpad builds
+
+The aic8800 kmod packaging never sets DRIVER_11AC/11AX_SUPPORT, so the
+conditional default builds wpad-basic without ax (and without ac, which
+5G HE widths stack on). Force both on - same fix as the legacy tree
+(8e722a0 / patches/openwrt/hostapd-ax-Makefile), as a minimal patch
+instead of a full Makefile copy.
+
+--- a/openwrt/openwrt/package/network/services/hostapd/Makefile
++++ b/openwrt/openwrt/package/network/services/hostapd/Makefile
+@@ -82,9 +82,13 @@
+   HOSTAPD_IEEE80211AC:=y
+ endif
+ 
+-ifneq ($(CONFIG_DRIVER_11AX_SUPPORT),)
+-  HOSTAPD_IEEE80211AX:=y
+-endif
++# Force-enable 802.11ax/ac: the aic8800 driver supports both but doesn't
++# declare CONFIG_DRIVER_11AX_SUPPORT / DRIVER_11AC_SUPPORT in its kmod
++# packaging, so the conditional default silently builds wpad without
++# them ("unknown configuration item 'ieee80211ax/ac'" from hostapd;
++# 5G VHT widths need ac for HE to stack on — legacy bench 2026-11-02).
++HOSTAPD_IEEE80211AC:=y
++HOSTAPD_IEEE80211AX:=y
+ 
+ DRIVER_MAKEOPTS= \
+ 	CONFIG_ACS=$(CONFIG_PACKAGE_kmod-cfg80211) \

@@ -1,0 +1,18 @@
+{
+    "sdk_config": {
+        "ic": "v861",
+        "linux_dev": "openwrt",
+        "lunch_args": [
+            "V881",
+            "M3-WB2",
+            "0.92V"
+        ]
+    },
+    "config_lists": [
+        []
+    ],
+    "build_options": {
+        "parallel_jobs": 96,
+        "auto_resize_on_pack_failure": true
+    }
+}

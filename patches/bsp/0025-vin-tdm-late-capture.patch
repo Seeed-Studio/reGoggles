@@ -1,0 +1,49 @@
+Subject: vin: stream sensor before tdm capture comes up (offline tdm)
+
+The tdm rx latches a permanent wrong horizontal alignment from the
+sensor's first partial frame after stream-on: every wedged session
+reports frame errors whose width equals that session's first-frame
+garbage width (bench 2026-11-18, EVT2 dual SC1220 offline: 302/364/524
+families). Once latched, nothing downstream recovers it (rx resets,
+tdm top/TX recycle, mipi recycle, sensor restart all tried; only a
+fresh pipeline start helps).
+
+Prevention: when the pipeline contains a tdm rx, enable mipi+sensor
+FIRST, let ~3 frame times (100 ms) of unstable output flow past a not-
+yet-armed capture path, then bring up tdm rx/parser/isp as usual. The
+capture path only ever sees aligned frames.
+---
+--- a/bsp/drivers/vin/vin.c
++++ b/bsp/drivers/vin/vin.c
+@@ -1751,10 +1751,31 @@
+ 	if (on)
+ 		vin_bridge_ch_en(vinc, on);
+ 
++	/* offline tdm: the sensor's first partial frame(s) poison the tdm
++	 * rx alignment for the whole session (wedge width == first-frame
++	 * garbage width, bench 2026-11-18). Start mipi+sensor first and
++	 * let ~3 frames pass before the capture path (tdm rx, parser)
++	 * comes up, so capture only ever sees aligned frames */
++	if (on && p->sd[VIN_IND_TDM_RX]) {
++		int idx2;
++
++		for (idx2 = VIN_IND_MIPI; idx2 >= VIN_IND_SENSOR; idx2--) {
++			if (!p->sd[idx2] || !p->sd[idx2]->entity.graph_obj.mdev)
++				continue;
++			ret = __vin_subdev_set_stream(p->sd[idx2], idx2, 1);
++			if (ret < 0 && ret != -ENODEV)
++				goto error;
++		}
++		usleep_range(100000, 101000);
++	}
++
+ 	for (i = 0; i < VIN_IND_ACTUATOR; i++) {
+ 		unsigned int idx = seq[on_idx][i];
+ 		if (!p->sd[idx] || !p->sd[idx]->entity.graph_obj.mdev)
+ 			continue;
++		if (on && p->sd[VIN_IND_TDM_RX] &&
++		    (idx == VIN_IND_SENSOR || idx == VIN_IND_MIPI))
++			continue;
+ 		if (vinc->ptn_cfg.ptn_en && (idx <= VIN_IND_MIPI))
+ 			continue;
+ 		if (vinc->large_image == 3 && vinc->id % 2 == 0 && (idx == VIN_IND_SENSOR || idx == VIN_IND_CSI))

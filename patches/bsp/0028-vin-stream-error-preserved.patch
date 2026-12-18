@@ -1,0 +1,28 @@
+Subject: vin: keep the stream-on error when undoing the pipeline
+
+__vin_pipeline_s_stream() undid the already-streamed subdevs on failure
+with the same `ret` variable, so the undo result (usually 0) was returned
+instead of the sensor's error. VIDIOC_STREAMON then "succeeded" with a
+sensor that never streams (a ToF module that lost its power: FSM=00, no
+frames, the daemon reports streaming forever). Return the original error.
+
+--- a/bsp/drivers/vin/vin.c
++++ b/bsp/drivers/vin/vin.c
+@@ -1822,13 +1822,16 @@
+ 
+ 	return 0;
+ error:
++	/* undo the subdevs already switched, but return the error that got us
++	 * here: the undo results used to overwrite it, so a sensor that cannot
++	 * stream made VIDIOC_STREAMON "succeed" */
+ 	for (; i >= 0; i--) {
+ 		unsigned int idx = seq[on_idx][i];
+ 		if (!p->sd[idx] || !p->sd[idx]->entity.graph_obj.mdev)
+ 			continue;
+ 		if (vinc->ptn_cfg.ptn_en && (idx <= VIN_IND_MIPI))
+ 			continue;
+-		ret = __vin_subdev_set_stream(p->sd[idx], idx, !on);
++		__vin_subdev_set_stream(p->sd[idx], idx, !on);
+ 	}
+ 	return ret;
+ }

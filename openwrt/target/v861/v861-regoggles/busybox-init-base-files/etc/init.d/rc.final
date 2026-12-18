@@ -1,0 +1,94 @@
+#!/bin/sh
+
+echo "------run rc.final file-----"
+
+export LD_LIBRARY_PATH=/usr/lib/eyesee-mpp:${LD_LIBRARY_PATH}
+export TERM=xterm
+
+# reGoggles: core dumps go to UDISK when it is mounted (ext4, tens of GB).
+# The vendor default pointed at /mnt/extsd — on this eMMC board that is a
+# plain directory on the 996 MB rootfs overlay, and 293 cores filled it
+# No UDISK: no cores. Only the newest 3 are kept.
+if [ -d /mnt/UDISK/lost+found ]; then
+	ulimit -c unlimited
+	echo /mnt/UDISK/coredump-%e-%p-%s-%t > /proc/sys/kernel/core_pattern
+	ls -t /mnt/UDISK/coredump-* 2>/dev/null | tail -n +4 | xargs rm -f
+else
+	ulimit -c 0
+fi
+
+for i in /etc/init.d/S??* ;do
+
+     # Ignore dangling symlinks (if any).
+     [ ! -f "$i" ] && continue
+
+     case "$i" in
+    *.sh)
+        # Source shell script for speed.
+        (
+        trap - INT QUIT TSTP
+        set start
+        . $i
+        )
+        ;;
+    *)
+        # No sh extension, so fork subprocess.
+        $i start
+        ;;
+    esac
+done
+
+if [ -z "$(grep '\<vfat\>' /proc/mounts)" ]; then
+    ! /bin/mount -t vfat /dev/mmcblk0 /mnt/extsd 2>/dev/null &&
+    /bin/true #no-vfat-on-gpt-emmc
+    if [ $? -eq 0 ]; then
+	if [ -f "/usr/sbin/fsck.fat" ]; then
+		echo "===start of fix sd card=="
+		#umout sd card for fix card
+		/bin/umount /mnt/extsd
+		#fix card
+		/usr/sbin/true
+		#remount sd card
+		/bin/true #no-vfat-on-gpt-emmc
+		echo "===end of fix sd card=="
+	fi
+    fi
+fi
+
+mount -t debugfs none /sys/kernel/debug
+
+#bt
+if [ -x /usr/bin/dbus-daemon ]; then
+    mkdir -m 0755 -p /var/lib/dbus
+    mkdir -m 0755 -p /var/run/dbus
+    /usr/bin/dbus-uuidgen --ensure
+    /usr/bin/dbus-daemon --system &
+fi
+
+if [ -e /dev/zram0 ]; then
+    echo 32M > /sys/block/zram0/disksize
+    mkswap /dev/zram0
+    swapon /dev/zram0
+fi
+
+if [ -x /usr/bin/DrmMasterServer ]; then
+    /usr/bin/DrmMasterServer &
+fi
+
+
+# reGoggles: release the IMU1 INT2/DEN pin from its push-pull-low default
+# so it stops clamping the shared CSI0_FSYNC net (LSM6DSV @0x6B on TWI2,
+# reg 0x51 = 0x80 -> INT2 becomes an input; the DEN level-stamping it
+# enables is a bonus, the pin-as-input is the requirement — bench
+# 2026-11-10: without this, camera FSYNC is dead in BOTH directions).
+# IMU2 (0x6A) shares the same clamp on CSI1_FSYNC when populated.
+for A in 0x6b 0x6a; do
+	if i2ctransfer -f -y 2 w1@$A 0x0f r1@$A 2>/dev/null | grep -q 0x70; then
+		i2ctransfer -f -y 2 w2@$A 0x51 0x80 2>/dev/null
+	fi
+done
+
+# reGoggles: cap /tmp tmpfs (default half-RAM 33.8M froze the board when a
+# 21MB file landed in it; 8M is plenty for logs+pids). Big files go to
+# /mnt/UDISK (ext4, ~1G).
+mount -o remount,size=8M /tmp 2>/dev/null

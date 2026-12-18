@@ -1,0 +1,19 @@
+// reGoggles MODULE2 SAMD21 — one-file flash (J-Link Commander).
+//
+// Put this file next to samd21-combined-0x0000.bin, then run from that folder:
+//   "C:\Program Files\SEGGER\JLink_V940\JLink.exe" -CommanderScript flash.jlink
+//
+// The combined image already contains both images at their final addresses:
+//   bootloader @ 0x0000 (15,932 B)
+//   application @ 0x6000 (17,648 B, slot A)
+// so a single loadbin covers them — there is no address left to get wrong.
+
+si SWD
+speed 1000
+device ATSAMD21G18A
+connect
+erase
+loadbin samd21-combined-0x0000.bin,0x0000
+r
+g
+qc

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Persist abnormal daemon exit + tail of its log to UDISK (64 KiB rolling cap).
+# 4th argument "dmesg": also the kernel's last lines.
+NAME="$1"
+RC="$2"
+LOG="$3"
+DMESG="$4"
+OUT=/mnt/UDISK/regoggles-crash.log
+MAX=65536
+
+[ -n "$NAME" ] || exit 0
+[ -d /mnt/UDISK ] || exit 0
+UP=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)
+TS=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo 0)
+{
+	echo "=== $TS up ${UP}s $NAME rc=$RC ==="
+	[ -n "$LOG" ] && [ -f "$LOG" ] && tail -n 30 "$LOG" 2>/dev/null
+	[ "$DMESG" = "dmesg" ] && dmesg | tail -n 40 2>/dev/null
+} >> "$OUT" 2>/dev/null
+SZ=$(wc -c < "$OUT" 2>/dev/null || echo 0)
+if [ "$SZ" -gt "$MAX" ]; then
+	tail -c "$MAX" "$OUT" > "$OUT.tmp" 2>/dev/null && mv "$OUT.tmp" "$OUT"
+fi
+sync

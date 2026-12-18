@@ -1,0 +1,31 @@
+#!/bin/sh
+# S99userapps — on-device app autostart. Any executable script in
+# /etc/regoggles/apps.d named *.auto runs once at boot, detached with
+# SIGHUP ignored (the adb-shell/daemon idiom). Apps needing a respawn
+# loop own it themselves (a `while :; do app; sleep 2; done` wrapper); interactive
+# development over ssh needs no autostart at all.
+APPS=/etc/regoggles/apps.d
+
+case "$1" in
+start|boot)
+	if [ -f /tmp/boot-led.pid ]; then
+		kill "$(cat /tmp/boot-led.pid)" 2>/dev/null
+		rm -f /tmp/boot-led.pid
+	fi
+	[ -w /sys/class/leds/regoggles:green/brightness ] && \
+		echo 0 > /sys/class/leds/regoggles:green/brightness 2>/dev/null
+	mkdir -p "$APPS"
+	for app in "$APPS"/*.auto; do
+		[ -x "$app" ] || continue
+		( trap "" HUP
+		  exec "$app" >>/tmp/userapps.log 2>&1 ) &
+		echo "userapp: started $(basename "$app")"
+	done
+	;;
+stop)
+	for app in "$APPS"/*.auto; do
+		[ -x "$app" ] || continue
+		pkill -f "$app" 2>/dev/null
+	done
+	;;
+esac

@@ -1,0 +1,30 @@
+From: reGoggles EVT2 bring-up
+Subject: [PATCH] vin: register the VL53L9CX ToF sensor driver
+
+Wire the reGoggles VL53L9CX ToF driver (shipped via rsync at
+bsp/drivers/vin/modules/sensor/vl53l9_mipi.c + vl53l9_patch.c — data
+only, #included) into the sensor Kconfig and Makefile, next to the
+sc1220iot registration. Ported from ST RPi subdev vl53l9-0.15; legacy
+board-verified (b378982 line, 2026-11-03): RAW8 native dt, 500 Mbps.
+
+--- a/bsp/drivers/vin/modules/sensor/Kconfig
++++ b/bsp/drivers/vin/modules/sensor/Kconfig
+@@ -637,4 +637,8 @@
+ 	tristate "use sc1220iot driver (reGoggles, probe-first)"
+ 	default n
+ 
++config SENSOR_VL53L9
++	tristate "use vl53l9 ToF driver (reGoggles, ported from ST vl53l9-0.15)"
++	default n
++
+ endmenu
+--- a/bsp/drivers/vin/modules/sensor/Makefile
++++ b/bsp/drivers/vin/modules/sensor/Makefile
+@@ -119,5 +119,6 @@
+ obj-$(CONFIG_SENSOR_TP9950)			+= tp9950.o
+ obj-$(CONFIG_SENSOR_MS7200)			+= ms7200/
+ obj-$(CONFIG_SENSOR_SC1220IOT)			+= sc1220iot_mipi.o
++obj-$(CONFIG_SENSOR_VL53L9)			+= vl53l9_mipi.o
+ obj-$(CONFIG_SENSOR_RK628F)			+= rk628f/
+ obj-$(CONFIG_SENSOR_GSV1127E)			+= gsv1127e_mipi.o
+\ No newline at end of file

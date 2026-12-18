@@ -1,0 +1,20 @@
+#!/bin/sh
+# S45ap — test firmware: boot as WiFi AP + DHCP server.
+# SSID reGoggles-EVT2 / WPA2 12345678 / board IP 192.168.9.1.
+# Manual control: t ap on|off|status (kills STA supplicant first).
+case "$1" in
+start)
+	# kept off across reboots (wifi.radio {on:false, keep_off:true}): no hotspot,
+	# sysd brings the radio up when asked
+	[ -f /etc/regoggles/wifi.off ] && exit 0
+	# a saved STA profile (UDISK, survives reflash) means sysd's boot
+	# restore owns networking; starting the AP here would race it and
+	# clobber the association with ifconfig wlan0 192.168.9.1
+	[ -f /mnt/UDISK/regoggles-wifi.conf ] && exit 0
+	( exec /etc/regoggles/ap-boot.sh ) >> /tmp/ap.log 2>&1 &
+	;;
+stop)
+	killall hostapd 2>/dev/null
+	[ -f /tmp/udhcpd-ap.pid ] && kill $(cat /tmp/udhcpd-ap.pid) 2>/dev/null
+	;;
+esac

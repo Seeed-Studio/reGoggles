@@ -1,0 +1,13 @@
+#!/bin/sh
+# S02ubusd — start ubusd early (before S10amp). Standalone daemon, no procd.
+# Consumers: SDK components (adbd) and, once enabled in the image, the
+# reGoggles regoggles.* services.
+case "$1" in
+	start|boot)
+		mkdir -p /var/run/ubus
+		ubusd -s /var/run/ubus/ubus.sock &
+		;;
+	stop)
+		killall ubusd 2>/dev/null
+		;;
+esac

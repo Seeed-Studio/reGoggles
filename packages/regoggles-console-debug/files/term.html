@@ -1,0 +1,256 @@
+<!doctype html><html lang=zh><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>reGoggles Terminal</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233fae49'/%3E%3Ctext x='16' y='21.5' font-family='sans-serif' font-size='13' font-weight='700' fill='%23fff' text-anchor='middle'%3ERG%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+ --green:#3fae49;--green-d:#2e8b3a;--green-bg:#eaf6eb;
+ --card:#ffffff;--line:#e3e8ee;--line2:#cbd5e1;
+ --ink:#1f2937;--dim:#64748b;--faint:#94a3b8;
+ --red:#dc2626;--red-bg:#fdeaea;
+ --pane:#0d1117;
+ --sans:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,"Helvetica Neue",sans-serif;
+ --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+ --r:12px;--sh:0 1px 3px rgba(15,23,42,.06),0 4px 14px rgba(15,23,42,.05);
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;
+ background:var(--pane);color:var(--ink);font:14px/1.6 var(--sans)}
+
+header{background:var(--card);border-bottom:1px solid var(--line);flex:none;z-index:10}
+.hwrap{display:flex;align-items:center;gap:12px;padding:10px 16px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;letter-spacing:.02em}
+.logo .mark{width:26px;height:26px;border-radius:7px;background:var(--green);display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800}
+.logo small{color:var(--dim);font-weight:400;font-size:12px;margin-left:2px}
+.pill{font-size:12px;padding:3px 10px;border-radius:99px;background:var(--green-bg);color:var(--green-d);font-weight:600;white-space:nowrap}
+.pill.off{background:#eef1f5;color:var(--dim)}
+.pill.bad{background:var(--red-bg);color:var(--red)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--faint);flex:none}
+.dot.on{background:var(--green);box-shadow:0 0 0 4px var(--green-bg)}
+.size{font:12px var(--mono);color:var(--faint);white-space:nowrap}
+.spacer{flex:1}
+.btn{background:var(--card);border:1px solid var(--line2);color:var(--ink);font:13px var(--sans);
+ padding:7px 14px;border-radius:8px;cursor:pointer;transition:all .15s;font-weight:500;
+ display:inline-block;text-decoration:none;text-align:center}
+.btn:hover{border-color:var(--green);color:var(--green-d);background:var(--green-bg)}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--green);border-color:var(--green);color:#fff}
+.btn.pri:hover{background:var(--green-d);color:#fff}
+.btn.sm{padding:4px 10px;font-size:12px}
+.back{color:var(--dim);text-decoration:none;font-size:13px;padding:6px 12px;border-radius:8px;white-space:nowrap}
+.back:hover{background:var(--green-bg);color:var(--green-d)}
+
+#pane{flex:1;min-height:0;position:relative;background:var(--pane)}
+#term{position:absolute;inset:0}
+/* full-bleed terminal: fit measures the parent box, so no padding here;
+   the viewport gutter must match the pane, not xterm.css's default black */
+#term .xterm{height:100%}
+#term .xterm .xterm-viewport{background-color:var(--pane)}
+
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(13,17,23,.72);z-index:5;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);
+ padding:26px 28px;max-width:420px;text-align:center;animation:up .3s ease both}
+.card .logo{justify-content:center;font-size:20px;margin-bottom:12px}
+.card h2{font-size:16px;margin-bottom:8px}
+.card p{color:var(--dim);font-size:13px;margin-bottom:16px}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
+[hidden]{display:none!important}
+@media(max-width:600px){.hwrap{gap:8px;padding:8px 10px}.size{display:none}.logo{font-size:15px}}
+</style></head><body>
+
+<header><div class=hwrap>
+ <div class=logo><div class=mark>RG</div>reGoggles<small>terminal</small></div>
+ <span class=dot id=led></span>
+ <span class="pill off" id=status>–</span>
+ <span class=size id=size></span>
+ <span class=spacer></span>
+ <button class="btn sm" id=reconnect hidden>重新连接</button>
+ <a class=back href="/debug">← 调试控制台</a>
+</div></header>
+
+<div id=pane>
+ <div id=term></div>
+ <div class=overlay id=gate hidden>
+  <div class=card>
+   <div class=logo><div class=mark>RG</div>reGoggles</div>
+   <h2>请先在控制台登录</h2>
+   <p>终端需要登录令牌。请前往控制台登录后，再从导航打开终端。</p>
+   <a class="btn pri" href="/debug">前往控制台</a>
+  </div>
+ </div>
+ <div class=overlay id=banner hidden>
+  <div class=card>
+   <h2 id=btitle>连接断开</h2>
+   <p id=bmsg></p>
+   <div class=row>
+    <button class="btn pri" id=bretry>重新连接</button>
+    <a class=btn href="/debug">返回控制台</a>
+   </div>
+  </div>
+ </div>
+</div>
+
+<script>
+/* reGoggles Terminal — xterm.js over the /v1/term JSON-frame WebSocket.
+ * Protocol (term.py): client {"a":"in","d":b64(stdin)} and
+ * {"a":"resize","cols":N,"rows":N}; server {"a":"out","d":b64(pty)} and
+ * {"a":"exit","code":N}. Assets are vendored on the device (offline LAN);
+ * the auth gate covers static routes too, so every asset URL carries
+ * ?token= exactly like the WS handshake. */
+const $=id=>document.getElementById(id);
+const q=new URLSearchParams(location.search);
+const tok=q.get("token")||localStorage.getItem("rg_token")||"";
+const enc=new TextEncoder();
+let term=null,fit=null,ws=null;
+let opened=false,exited=false,lastCols=0,lastRows=0,rzTimer=null;
+
+function setStatus(text,cls){const p=$("status");p.textContent=text;
+ p.className="pill"+(cls?" "+cls:"")}
+function setLed(on){$("led").classList.toggle("on",on)}
+function showReconnect(show){$("reconnect").hidden=!show}
+function showBanner(title,msg){$("btitle").textContent=title;
+ $("bmsg").textContent=msg;$("banner").hidden=false}
+function hideBanner(){$("banner").hidden=true}
+
+function b64(bytes){let s="";
+ for(let i=0;i<bytes.length;i+=8192)
+  s+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));
+ return btoa(s)}
+function unb64(str){const bin=atob(str);const u=new Uint8Array(bin.length);
+ for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+function sendJson(o){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(o))}
+function sendResize(){if(!term)return;
+ const c=term.cols,r=term.rows;
+ $("size").textContent=c+"×"+r;
+ /* only advance the dedupe state when the frame really goes out: a fit
+    while the WS is still CONNECTING (fonts.ready, early resize) must not
+    swallow the resize that onopen owes the fresh pty */
+ if(!ws||ws.readyState!==WebSocket.OPEN)return;
+ if(c===lastCols&&r===lastRows)return;
+ lastCols=c;lastRows=r;ws.send(JSON.stringify({a:"resize",cols:c,rows:r}))}
+function doFit(){if(!term||!fit)return;
+ try{fit.fit()}catch(e){}
+ sendResize()}
+
+function bootTerm(){
+ term=new Terminal({
+  fontFamily:'ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace',
+  fontSize:14,
+  cursorBlink:true,
+  scrollback:5000,
+  allowProposedApi:true,
+  theme:{
+   background:"#0d1117",
+   foreground:"#c9d1d9",
+   cursor:"#3fae49",
+   cursorAccent:"#0d1117",
+   selectionBackground:"rgba(63,174,73,.35)",
+   green:"#3fae49",
+   brightGreen:"#56d364"
+  }
+ });
+ fit=new FitAddon.FitAddon();
+ term.loadAddon(fit);
+ term.open($("term"));
+ term.onData(s=>sendJson({a:"in",d:b64(enc.encode(s))}));
+ if(term.onBinary)term.onBinary(s=>{
+  const u=new Uint8Array(s.length);
+  for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i)&255;
+  sendJson({a:"in",d:b64(u)})});
+ term.onResize(()=>sendResize());
+ doFit();
+}
+function disposeTerm(){
+ if(term){try{term.dispose()}catch(e){}term=null;fit=null}
+ $("term").innerHTML="";
+}
+
+function connect(){
+ opened=false;exited=false;lastCols=0;lastRows=0;
+ hideBanner();showReconnect(false);setLed(false);setStatus("连接中…","off");
+ const proto=location.protocol==="https:"?"wss://":"ws://";
+ ws=new WebSocket(proto+location.host+"/v1/term?token="+encodeURIComponent(tok));
+ ws.onopen=()=>{opened=true;setLed(true);setStatus("会话已连接");
+  doFit();term.focus()};
+ ws.onmessage=e=>{
+  let f;try{f=JSON.parse(e.data)}catch(err){return}
+  if(f.a==="out"&&typeof f.d==="string"){
+   try{term.write(unb64(f.d))}catch(err){}
+  }else if(f.a==="exit"){
+   exited=true;
+   const code=typeof f.code==="number"?f.code:0;
+   term.write("\r\n[session ended: code "+code+"]\r\n");
+   setLed(false);setStatus("会话已结束","off");showReconnect(true);
+  }};
+ ws.onerror=()=>{setLed(false)};
+ ws.onclose=()=>{
+  setLed(false);
+  if(exited)return; /* clean end: the exit frame already reported it */
+  if(!opened){
+   /* handshake rejected before 101: the browser only sees code 1006,
+      so name both causes — 503 busy (max 2 sessions) and auth failure */
+   setStatus("连接被拒绝","bad");
+   showBanner("无法建立会话",
+    "终端会话已满（最多 2 个，服务器返回 503），或令牌无效 / 权限不足。请关闭多余的终端标签后重试，或返回控制台重新登录。");
+  }else{
+   setStatus("连接断开","bad");
+   showBanner("连接断开","与服务器的连接已中断，重连将开启一个全新会话。");
+  }
+  showReconnect(true);
+ };
+}
+
+function reconnect(){
+ /* vendor bundle never arrived: a reload is the only sane retry */
+ if(!window.Terminal||!window.FitAddon){location.reload();return}
+ hideBanner();
+ const old=ws;ws=null;
+ const wasOpen=old&&old.readyState===WebSocket.OPEN;
+ if(old){ /* detach first: its close event must not haunt the new session */
+  old.onopen=old.onmessage=old.onerror=old.onclose=null;
+  try{old.close()}catch(e){}
+ }
+ disposeTerm();bootTerm();
+ setStatus("连接中…","off");showReconnect(false);
+ /* let the daemon free the old session slot (max 2) before dialing */
+ setTimeout(connect,wasOpen?300:0);
+}
+
+function assetUrl(p){return p+"?token="+encodeURIComponent(tok)}
+function loadScript(src){return new Promise((res,rej)=>{
+ const s=document.createElement("script");s.src=src;
+ s.addEventListener("load",()=>res());
+ s.addEventListener("error",()=>rej(new Error(src)));
+ document.head.appendChild(s)})}
+function loadAssets(){
+ const l=document.createElement("link");l.rel="stylesheet";
+ l.href=assetUrl("/vendor/xterm.css");document.head.appendChild(l);
+ return loadScript(assetUrl("/vendor/xterm.js"))
+  .then(()=>loadScript(assetUrl("/vendor/addon-fit.js")))
+  .then(()=>{if(!window.Terminal||!window.FitAddon||!window.FitAddon.FitAddon)
+   throw new Error("bad vendor bundle")});
+}
+
+window.addEventListener("resize",()=>{clearTimeout(rzTimer);rzTimer=setTimeout(doFit,80)});
+if(window.visualViewport)window.visualViewport.addEventListener("resize",doFit);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(doFit);
+window.addEventListener("pagehide",()=>{if(ws){try{ws.close()}catch(e){}}});
+$("reconnect").addEventListener("click",reconnect);
+$("bretry").addEventListener("click",reconnect);
+
+(async()=>{
+ if(!tok){setStatus("未登录","off");$("gate").hidden=false;return}
+ if(q.get("token"))localStorage.setItem("rg_token",tok);
+ setStatus("加载组件…","off");
+ try{await loadAssets()}
+ catch(e){
+  setStatus("组件加载失败","bad");
+  showBanner("终端组件加载失败",
+   "无法从设备加载 /vendor/xterm.js 等组件：令牌可能已失效，或固件未包含终端组件。请返回控制台重新登录后再试。");
+  showReconnect(true);return;
+ }
+ bootTerm();connect();
+})();
+</script></body></html>

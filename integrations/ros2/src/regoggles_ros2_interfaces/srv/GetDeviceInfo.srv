@@ -1,0 +1,12 @@
+# Device identity, clock anchor and present peripherals.
+---
+string model
+string serial
+string fw_version
+string slot
+uint32 uptime_s
+bool clock_valid
+int64 anchor_boottime_ns
+int64 anchor_epoch_ms
+string[] peripherals  # "id:type:present" strings from sys.peripherals
+string error

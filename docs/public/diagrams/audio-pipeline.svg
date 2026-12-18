@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title>Audio pipeline</title>
+<desc>Three microphones feed the WQ7036AX TDM codec; ALSA provides a 16 kHz four-slot capture to media-pipeline and audiod. Playback goes back to the speakers through the companion chip.</desc>
+<defs>
+  <filter id="card-shadow" x="-12%" y="-12%" width="124%" height="132%">
+    <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+</defs>
+<rect width="960" height="440" rx="16" fill="#FFFFFF"/>
+<text x="42" y="44" font-size="20" fill="#0F172A" font-weight="700" text-anchor="start">Audio pipeline</text>
+<text x="42" y="66" font-size="12" fill="#64748B" font-weight="400" text-anchor="start">Three microphones and two speakers are managed through the WQ7036AX companion chip.</text>
+<rect x="24" y="96" width="200" height="190" rx="12" fill="#FFF7ED" stroke="#FED7AA" stroke-width="1.25"/>
+<text x="40" y="120" font-size="11.5" fill="#8A4705" font-weight="700" text-anchor="start" letter-spacing="0.8">MICROPHONES</text>
+<rect x="40" y="132" width="89.88799999999999" height="30" rx="8" fill="#FFFFFF" stroke="#FED7AA" stroke-width="1"/>
+<text x="84.94399999999999" y="150.92" font-size="11.2" fill="#8A4705" font-weight="500" text-anchor="middle">Left (slot 0)</text>
+<rect x="40" y="178" width="93.02399999999999" height="30" rx="8" fill="#FFFFFF" stroke="#FED7AA" stroke-width="1"/>
+<text x="86.512" y="196.92" font-size="11.2" fill="#8A4705" font-weight="500" text-anchor="middle">Right (slot 1)</text>
+<rect x="40" y="224" width="96.15999999999998" height="30" rx="8" fill="#FFFFFF" stroke="#FED7AA" stroke-width="1"/>
+<text x="88.07999999999998" y="242.92" font-size="11.2" fill="#8A4705" font-weight="500" text-anchor="middle">Middle (slot 2)</text>
+<line x1="224" y1="150" x2="260.8" y2="150.0" stroke="#C2670A" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="268.0,150.0 259.0,146.2 259.0,153.8" fill="#C2670A"/>
+<rect x="268" y="106" width="170" height="100" rx="12" fill="#FFF7ED" stroke="none" stroke-width="1.25"/>
+<rect x="268" y="106" width="5" height="100" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="353.0" y="144.89" font-size="14" fill="#8A4705" font-weight="700" text-anchor="middle">WQ7036AX</text>
+<text x="353.0" y="162.59" font-size="10.8" fill="#8A4705" font-weight="400" text-anchor="middle">TDM codec</text>
+<text x="353.0" y="178.25" font-size="10.8" fill="#8A4705" font-weight="400" text-anchor="middle">16 kHz · 4 slots</text>
+<line x1="438" y1="156" x2="472.8" y2="156.0" stroke="#C2670A" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="480.0,156.0 471.0,152.2 471.0,159.8" fill="#C2670A"/>
+<rect x="480" y="106" width="160" height="100" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="480" y="106" width="5" height="100" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="560.0" y="144.89" font-size="14" fill="#0F172A" font-weight="700" text-anchor="middle">ALSA</text>
+<text x="560.0" y="162.59" font-size="10.8" fill="#64748B" font-weight="400" text-anchor="middle">hw:0,0 capture</text>
+<text x="560.0" y="178.25" font-size="10.8" fill="#64748B" font-weight="400" text-anchor="middle">single subscriber</text>
+<line x1="640" y1="156" x2="674.8" y2="156.0" stroke="#C2670A" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="682.0,156.0 673.0,152.2 673.0,159.8" fill="#C2670A"/>
+<rect x="682" y="106" width="254" height="100" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="682" y="106" width="5" height="100" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="809.0" y="144.7275" font-size="13.5" fill="#0F172A" font-weight="700" text-anchor="middle">media-pipeline · audiod</text>
+<text x="809.0" y="162.2525" font-size="10.8" fill="#64748B" font-weight="400" text-anchor="middle">recording · capture session</text>
+<text x="809.0" y="177.9125" font-size="10.8" fill="#64748B" font-weight="400" text-anchor="middle">playback · volume · mic select</text>
+<text x="24" y="322" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">OUTPUTS</text>
+<rect x="24" y="334" width="300" height="76" rx="12" fill="#FFF7ED" stroke="none" stroke-width="1.25"/>
+<rect x="24" y="334" width="5" height="76" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="174.0" y="360.565" font-size="13" fill="#8A4705" font-weight="700" text-anchor="middle">Capture session</text>
+<text x="174.0" y="377.915" font-size="10.8" fill="#8A4705" font-weight="400" text-anchor="middle">WAV 4-channel + audio.timing</text>
+<text x="174.0" y="393.57500000000005" font-size="10.8" fill="#8A4705" font-weight="400" text-anchor="middle">or AAC stereo inside MP4</text>
+<rect x="344" y="334" width="300" height="76" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="344" y="334" width="5" height="76" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="494.0" y="360.565" font-size="13" fill="#0F172A" font-weight="700" text-anchor="middle">Speakers</text>
+<text x="494.0" y="377.915" font-size="10.8" fill="#64748B" font-weight="400" text-anchor="middle">audiod playback</text>
+<text x="494.0" y="393.57500000000005" font-size="10.8" fill="#64748B" font-weight="400" text-anchor="middle">volume and selection</text>
+<text x="664" y="370" font-size="11" fill="#64748B" font-weight="400" text-anchor="start">No live audio stream endpoint:
+record, download, then play.</text>
+</svg>

@@ -1,0 +1,101 @@
+/* Shared with the design prototype:
+   prototype-web/studio-tokens.css
+   prototype-web/studio-type.css
+   The PC console (studio-web.css) paints with these roles.
+   Montserrat and Source Han Sans are not in this repo; the stack
+   falls through to PingFang / Microsoft YaHei. */
+
+:root {
+  --studio-accent: #8dc21f;
+  --studio-accent-hover: color-mix(in srgb, var(--studio-accent) 88%, var(--studio-white));
+  --studio-accent-pressed: color-mix(in srgb, var(--studio-accent) 88%, var(--studio-ink));
+  --studio-on-accent: var(--studio-ink);
+  --studio-accent-soft: color-mix(in srgb, var(--studio-accent) 12%, var(--studio-white));
+  --studio-accent-line: color-mix(in srgb, var(--studio-accent) 35%, var(--studio-white));
+  --studio-white: #fff;
+  --studio-surface: #f2f3f0;
+  --studio-device-surface: #eef4f6;
+  --studio-page-surface: #f7f9f9;
+  --studio-panel: #e8eae6;
+  --studio-raised: #f9faf7;
+  --studio-ink: #171a19;
+  --studio-device-ink: #222a2f;
+  --studio-muted: #515953;
+  --studio-device-muted: #505b65;
+  --studio-caption-ink: #5c6972;
+  --studio-line: #cdd1cc;
+  --studio-nav-line: #eceeed;
+  --studio-camera: #151815;
+  --studio-camera-text: #fafcf7;
+  --studio-recording: #fb4c48;
+
+  --studio-space-xs: 4px;
+  --studio-space-sm: 8px;
+  --studio-space-md: 12px;
+  --studio-space-lg: 16px;
+  --studio-space-xl: 20px;
+  --studio-gutter: 17px;
+  --studio-radius-panel: 17px;
+  --studio-radius-control: 13px;
+  --studio-radius-sheet: 22px;
+  --studio-icon-size: 24px;
+  --studio-status-icon-size: 18px;
+  --studio-settings-icon-size: 22px;
+  --studio-touch-target: 44px;
+  --studio-nav-inset: env(safe-area-inset-bottom, 0px);
+  --studio-nav-height: calc(68px + var(--studio-nav-inset));
+  --studio-nav-bottom-space: calc(var(--studio-space-md) + var(--studio-nav-inset));
+
+  --studio-text-meta: 12px;
+  --studio-text-body: 14px;
+  --studio-text-section: 19px;
+  --studio-text-title: 26px;
+  --studio-weight-bold: 700;
+  --studio-motion-fast: 180ms;
+  --studio-font: "Montserrat", "Source Han Sans CN", "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  /* Repeated in studio-web.css, not declared in studio-tokens.css. */
+  --studio-danger: #b42d29;
+  --studio-danger-wash: #f8e6e3;
+  --studio-hairline: #f0f3f4;
+  --studio-card-line: #eaefef;
+  --studio-track: #d4dee3;
+  --studio-check-line: #c3ced4;
+  --studio-field-line: #e2e9eb;
+  --studio-field-fill: #f6f9fa;
+
+  /* Names the current console already uses. Page background is
+     --studio-page-surface; --studio-surface is the warmer app ground. */
+  --ink: var(--studio-device-ink);
+  --text: var(--studio-device-ink);
+  --muted: var(--studio-caption-ink);
+  --meta: var(--studio-device-muted);
+  --line: var(--studio-nav-line);
+  --bg: var(--studio-page-surface);
+  --surface: var(--studio-white);
+  --green: var(--studio-accent);
+  --green-tap: var(--studio-accent-pressed);
+  --green-wash: var(--studio-accent-soft);
+  --green-line: var(--studio-accent-line);
+  --nav-active: var(--studio-on-accent);
+  --accent: var(--studio-accent);
+  --accent-soft: var(--studio-accent-soft);
+  --danger: var(--studio-danger);
+  --success: #149b64;
+  --stage: var(--studio-camera);
+
+  --fs-title: 18px;
+  --fs-name: var(--studio-text-body);
+  --fs-body: var(--studio-text-body);
+  --fs-ui: 13px;
+  --fs-meta: var(--studio-text-meta);
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: var(--studio-weight-bold);
+
+  --sidebar: clamp(360px, 24vw, 440px);
+  --space: clamp(16px, 2.2vw, 34px);
+
+  accent-color: var(--studio-accent);
+}

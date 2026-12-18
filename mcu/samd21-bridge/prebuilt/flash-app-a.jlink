@@ -1,0 +1,14 @@
+// reGoggles MODULE2 SAMD21 — application-only reflash (keeps bootloader,
+// keeps the boot metadata and the saved configuration).
+//
+// Run from the folder that holds the .bin files:
+//   "C:\Program Files\SEGGER\JLink_V940\JLink.exe" -CommanderScript flash-app-a.jlink
+
+si SWD
+speed 1000
+device ATSAMD21G18A
+connect
+loadbin samd21-app-slotA-0x6000.bin,0x6000
+r
+g
+qc

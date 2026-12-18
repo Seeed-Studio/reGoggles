@@ -1,0 +1,435 @@
+#!/bin/sh
+# t — regoggles rv64 test dispatcher (ported from the legacy evt2 suite,
+# adapted to this image: kmods autoload, /usr/bin binaries, python3).
+# Each subcommand is independent; combine freely from the shell.
+#
+# Audio: aplay/arecord through the wq7036 codec. Use -D plughw:0,0 —
+# the "default" PCM alias does not resolve on this card. Wav files live
+# on /mnt/UDISK (tmpfs is 8M; the rootfs is squashfs).
+#
+# Legacy deltas: no camtest tarball (32-bit ELFs) — rtsp/tof use the
+# image's own binaries; TOF captures RAW8 (BA81) per the rv64 driver;
+# keymon is a python3 evdev reader (rv64 input_event layout); power
+# isp1/isp2 stub (demo_video_in not shipped).
+
+DIR=/root/tests
+RTSP_PID=/tmp/rtsp.pid
+
+usage() {
+	cat <<'EOF'
+t <command> [args]
+  keys              monitor key presses (single/double/long, Ctrl+C stops)
+  bt [json]         WQ7036 BT passthrough: monitor /dev/wq_bt, or send one JSON
+  imu  [hz] [secs]  print IMU accel+gyro loop (needs the IMU driver - not yet
+                    ported to this image; command ready for when it lands)
+  led  on|off|blink|breathe|follow     WQ white LED
+  led  green on|off|blink              V881 green LED (PH15 pwm)
+  led  both on|off|blink
+  play [n]          play a wav from /mnt/UDISK n times (default 1; first
+                    *.wav found; push one first, e.g. Canon.wav)
+  rec  [secs] [file]  record 4ch 16k (default 8s /tmp/rec.wav) + level report
+  vol  [db]         get/set Music Volume (-12..0 dB)
+  mic  [1|2|3]      get/set Mic Count
+  ap [on/off/status|band24|band5]  WiFi AP (reGoggles-EVT2 @192.168.9.1)
+  wifi [join SSID PSK|scan|status]  STA mode
+  rtsp [res] [port] camera stream (res=2k/1080/720); RTSP :8554 + WebRTC :8090
+  rtsp off          stop the streamers only
+  tof [frames] [file]  grab VL53L9 RAW8 frames from video4 (S_INPUT is
+                    mandatory on VIN; never kill mid-stream - only natural
+                    exit unwedges video4)
+  fwd               SAMD21 bridge: chips, version, downstream i2c scan
+  ncm / adb         switch USB to NCM network / back to adb
+  power <scene>     load bench: cpu emmc wifi10/20/40/50 stdby off
+  stop              stop the streamers this dispatcher started
+  help              this text
+EOF
+}
+
+cmd_keys() {
+	python3 $DIR/keymon.py
+}
+
+cmd_bt() {
+	[ -e /dev/wq_bt ] || { echo "no /dev/wq_bt (wq7036 loaded?)"; return 1; }
+	if [ -n "$1" ]; then
+		echo -n "$1" > /dev/wq_bt
+		echo "sent: $1"
+		return 0
+	fi
+	cat /dev/wq_bt &
+	CAT=$!
+	trap 'kill $CAT 2>/dev/null; return' INT TERM
+	echo "monitoring /dev/wq_bt (Ctrl+C stops); type JSON + Enter to send:"
+	while read -r line; do
+		echo -n "$line" > /dev/wq_bt
+	done
+	kill $CAT 2>/dev/null
+}
+
+cmd_imu() {
+	# Generic IIO poller; prints when an lsm6dsv (or any accel/gyro)
+	# registers. No IMU driver in this image yet - this is ready for it.
+	local hz=${1:-5}
+	local end=0
+	[ "${2:-0}" -gt 0 ] 2>/dev/null && end=$(( $(date +%s) + $2 ))
+	while :; do
+		[ "$end" -gt 0 ] && [ "$(date +%s)" -ge "$end" ] && { echo "imu done"; return 0; }
+		local ts=$(date +%s)
+		local found=0
+		for d in /sys/bus/iio/devices/iio:device*; do
+			n=$(cat $d/name 2>/dev/null) || continue
+			found=1
+			case "$n" in
+			*_accel)
+				echo "$ts accel x=$(cat $d/in_accel_x_raw 2>/dev/null) y=$(cat $d/in_accel_y_raw 2>/dev/null) z=$(cat $d/in_accel_z_raw 2>/dev/null)" ;;
+			*_gyro)
+				echo "$ts gyro  x=$(cat $d/in_anglvel_x_raw 2>/dev/null) y=$(cat $d/in_anglvel_y_raw 2>/dev/null) z=$(cat $d/in_anglvel_z_raw 2>/dev/null)" ;;
+			esac
+		done
+		[ $found -eq 0 ] && { echo "no IIO devices (IMU driver not ported yet)"; return 1; }
+		sleep $((1 / (hz > 0 ? hz : 1) + 1))
+	done
+}
+
+WQ_LED=/sys/class/leds/wq:white
+GRN_LED=/sys/class/leds/regoggles:green
+
+grn_on()  { echo 255 > $GRN_LED/brightness; }
+grn_off() { echo 0 > $GRN_LED/brightness; }
+
+cmd_led() {
+	local L=$WQ_LED
+	case "$1" in
+	green)
+		case "$2" in
+		on)       grn_on  && echo "green LED on" ;;
+		off)      grn_off && echo "green LED off" ;;
+		blink)
+			echo timer > $GRN_LED/trigger
+			echo 250 > $GRN_LED/delay_on
+			echo 250 > $GRN_LED/delay_off
+			echo "green LED blinking" ;;
+		*)        echo "usage: t led green on|off|blink"; return 1 ;;
+		esac
+		;;
+	both)
+		case "$2" in
+		on)
+			grn_on; echo 100 > $WQ_LED/brightness
+			echo "both LEDs on" ;;
+		off)
+			grn_off; echo 0 > $WQ_LED/brightness
+			echo "both LEDs off" ;;
+		blink)
+			echo timer > $GRN_LED/trigger; echo 250 > $GRN_LED/delay_on; echo 250 > $GRN_LED/delay_off
+			echo timer > $WQ_LED/trigger;  echo 250 > $WQ_LED/delay_on;  echo 250 > $WQ_LED/delay_off
+			echo "both LEDs blinking" ;;
+		*)        echo "usage: t led both on|off|blink"; return 1 ;;
+		esac
+		;;
+	on)       echo 100 > $L/brightness && echo "WQ white LED on" ;;
+	off)
+		echo 0 > $L/brightness
+		grn_off 2>/dev/null
+		echo "LEDs off" ;;
+	blink)
+		echo timer > $L/trigger
+		echo 250 > $L/delay_on
+		echo 250 > $L/delay_off
+		echo "WQ white LED blinking (250/250ms hw)" ;;
+	breathe)  echo 1 > $L/breathe && echo "LED breathing" ;;
+	follow)   echo 1 > $L/follow_record && echo "LED follow-record armed" ;;
+	*)        usage; return 1 ;;
+	esac
+}
+
+cmd_play() {
+	# Wavs live on /mnt/UDISK (tmpfs is 8M): push one first.
+	local wav
+	for f in ${1:-} /mnt/UDISK/*.wav /root/tests/play.wav; do
+		[ -f "$f" ] && { wav=$f; break; }
+	done
+	[ -z "$wav" ] && { echo "no wav: push one to /mnt/UDISK/ first (adb push x.wav /mnt/UDISK/)"; return 1; }
+	local n=1
+	case "$2" in ''|*[!0-9]*) ;; *) n=$2 ;; esac
+	local i=1
+	while :; do
+		echo "play $i/$n: $wav"
+		aplay -D plughw:0,0 "$wav" || return 1
+		[ $i -ge $n ] && break
+		i=$((i+1))
+	done
+	echo "done"
+}
+
+cmd_rec() {
+	local secs=${1:-8}
+	local out=${2:-/tmp/rec.wav}
+	arecord -D hw:sndi2s0,0 -c 4 -r 16000 -f S16_LE -d $secs $out || return 1
+	python3 - "$out" <<'PYEOF'
+import struct, sys, wave
+w = wave.open(sys.argv[1])
+n, ch = w.getnframes(), w.getnchannels()
+s = struct.unpack('<%dh' % (n * ch), w.readframes(n))
+print(f"{sys.argv[1]}: {n} frames, {ch}ch")
+for c in range(ch):
+	d = s[c::ch]
+	peak = max(abs(x) for x in d) if d else 0
+	rms = (sum(x * x for x in d) / len(d)) ** 0.5 if d else 0
+	print(f"  ch{c}: peak={peak} rms={rms:.0f}")
+PYEOF
+}
+
+cmd_vol() {
+	local C="name=Music Volume"
+	if [ -n "$1" ]; then
+		amixer cset "$C" -- "$1" | tail -2
+	else
+		amixer cget "$C" | tail -2
+	fi
+}
+
+cmd_mic() {
+	if [ -n "$1" ]; then
+		amixer cset "name=Mic Count" -- "$1" | tail -2
+	else
+		amixer cget "name=Mic Count" | tail -2
+	fi
+}
+
+board_ip() {
+	local ip=$(ifconfig wlan0 2>/dev/null | grep -o 'inet addr:[0-9.]*' | cut -d: -f2)
+	[ -z "$ip" ] && ip=$(ifconfig usb0 2>/dev/null | grep -o 'inet addr:[0-9.]*' | cut -d: -f2)
+	echo "${ip:-192.168.9.1}"
+}
+
+cmd_rtsp() {
+	if [ "$1" = "off" ]; then
+		[ -s $RTSP_PID ] && kill $(cat $RTSP_PID) 2>/dev/null
+		rm -f $RTSP_PID
+		killall rtsp_stream regoggles-webrtcd 2>/dev/null
+		echo "stream off"
+		return 0
+	fi
+	killall rtsp_stream regoggles-webrtcd 2>/dev/null
+	local res=${1:-1080} port=${2:-8554}
+	case "$res" in
+	720)  res_w=1280; res_h=720 ;;
+	1080) res_w=1920; res_h=1080 ;;
+	2k|*) res_w=1920; res_h=1080; res=1080 ;;  # 2k-capable sensor; 1080 default
+	esac
+	for i in $(seq 1 10); do [ -e /dev/video0 ] && break; sleep 1; done
+	[ -e /dev/video0 ] || { echo "no /dev/video0 (camera kmods loaded?)"; return 1; }
+	# HUP-immune: a bare & dies with the calling adb session
+	( trap "" HUP INT
+	  exec /usr/bin/rtsp_stream -S 0 -W0 $res_w -H0 $res_h -f0 30 \
+		-p $port >/tmp/rtsp.log 2>&1 ) &
+	echo $! > $RTSP_PID
+	sleep 3
+	pidof rtsp_stream >/dev/null || { echo "rtsp_stream died - /tmp/rtsp.log"; return 1; }
+	pgrep -f regoggles-webrtcd >/dev/null || {
+		( trap "" HUP INT
+		  exec /usr/sbin/regoggles-webrtcd /tmp/h264.fifo 8090 >/tmp/webrtcd.log 2>&1 ) &
+		sleep 2
+	}
+	local ip=$(board_ip)
+	echo "RTSP up:  rtsp://$ip:$port/ch0 (${res_w}x${res_h})"
+	pgrep -f regoggles-webrtcd >/dev/null && echo "WebRTC up: http://$ip:8090"
+}
+
+cmd_tof() {
+	local frames=${1:-3}
+	local out=${2:-/tmp/tof.raw}
+	local dev=/dev/video4
+	[ -e "$dev" ] || { echo "no $dev (vl53l9 kmod loaded?)"; return 1; }
+	echo "grabbing $frames RAW8 frame(s) from $dev ..."
+	# RAW8 native (BA81): the driver's compiled default (dt 0x2a). S_INPUT
+	# FIRST - without it stream_idx=0 and STREAMON is a silent stream-OFF.
+	timeout 25 v4l2-ctl -d "$dev" --set-input 0 \
+		--set-fmt-video=width=100,height=148,pixelformat=BA81 \
+		--stream-mmap --stream-count=$frames --stream-to="$out" 2>&1 | tail -2
+	if [ -s "$out" ]; then
+		echo "bytes: $(wc -c < $out) ($(( $(wc -c < $out) / 17920 )) frames x 17920)"
+		dmesg | grep -i vl53l9 | tail -2
+	else
+		echo "no frame captured"
+		return 1
+	fi
+}
+
+
+cmd_fwd() {
+	# SAMD21 MODULE2 bridge: chips + version + downstream bus scan
+	local chip=$(grep -l samd21 /sys/bus/i2c/drivers/*/  -r 2>/dev/null | head -1)
+	ls /sys/class/gpio/ 2>/dev/null | grep -q gpiochip || true
+	for c in /sys/bus/gpiochip/devices/gpiochip*; do
+		local l=$(cat $c/label 2>/dev/null)
+		case "$l" in *samd21*) echo "gpiochip: $c ($l)";; esac
+	done
+	for p in /sys/class/pwm/pwmchip*; do
+		echo "pwm: $p ($(cat $p/npwm 2>/dev/null) ch)" 2>/dev/null
+	done
+	for d in /sys/bus/iio/devices/iio:device*; do
+		local n=$(cat $d/name 2>/dev/null)
+		case "$n" in *samd21*) echo "iio: $d ($n)";; esac
+	done
+	local ver=/sys/bus/i2c/drivers/samd21-bridge/*/
+	for a in /sys/bus/i2c/drivers/samd21-bridge/*/; do
+		[ -d "$a" ] || continue
+		echo "bridge: $(basename $a)"
+		for f in version build_id config_state boot_count; do
+			[ -f "$a/$f" ] && echo "  $f = $(cat $a/$f)"
+		done
+		local bus
+		for b in /sys/bus/i2c/devices/i2c-*; do
+			[ "$(cat $b/name 2>/dev/null)" = "samd21-bridge-fwd" ] && bus=$b
+		done
+		if [ -n "$bus" ]; then
+			echo "  fwd bus: $(basename $bus) - scanning (use -r!):"
+			i2cdetect -r -y "$(basename $bus | cut -dc -f2)" 2>/dev/null | head -10
+		else
+			echo "  fwd bus: none (firmum protocol < 0x21?)"
+		fi
+		break
+	done
+	[ -d /sys/bus/i2c/drivers/samd21-bridge ] || echo "no samd21-bridge driver (module loaded? module seated?)"
+}
+
+ensure_supplicant() {
+	wpa_cli -i wlan0 status >/dev/null 2>&1 && return 0
+	printf 'ctrl_interface=/var/run/wpa_supplicant\n' >/tmp/wpa.conf
+	wpa_supplicant -B -i wlan0 -c /tmp/wpa.conf
+	sleep 1
+}
+
+wifi_ip() { ifconfig wlan0 2>/dev/null | grep -o 'inet addr:[0-9.]*'; }
+
+cmd_wifi() {
+	[ -e /sys/class/net/wlan0 ] || { echo "no wlan0"; return 1; }
+	case "$1" in
+	scan)
+		ensure_supplicant
+		wpa_cli -i wlan0 scan >/dev/null 2>&1
+		sleep 3
+		echo "bssid / freq / signal / flags / ssid"
+		wpa_cli -i wlan0 scan_results
+		;;
+	join)
+		[ -z "$2" ] && { echo "usage: t wifi join SSID [PSK]"; return 1; }
+		killall hostapd udhcpd 2>/dev/null
+		ensure_supplicant
+		wpa_cli -i wlan0 remove_network 0 >/dev/null 2>&1
+		wpa_cli -i wlan0 add_network >/dev/null
+		wpa_cli -i wlan0 set_network 0 ssid "\"$2\""
+		if [ -n "$3" ]; then
+			wpa_cli -i wlan0 set_network 0 psk "\"$3\""
+		else
+			wpa_cli -i wlan0 set_network 0 key_mgmt NONE
+		fi
+		wpa_cli -i wlan0 enable_network 0 >/dev/null
+		wpa_cli -i wlan0 save_config >/dev/null 2>&1
+		udhcpc -i wlan0 -b -q -t 12 -T 2 2>&1 | grep -i lease
+		echo "wifi: $(wifi_ip)"
+		;;
+	status)
+		wpa_cli -i wlan0 status 2>/dev/null | head -5
+		echo "wifi: $(wifi_ip)"
+		;;
+	*) usage; return 1 ;;
+	esac
+}
+
+cmd_ap() {
+	case "$1" in
+	band24|band5)
+		[ "$1" = band5 ] && touch /etc/regoggles/ap.band5 || rm -f /etc/regoggles/ap.band5
+		cmd_ap off
+		/etc/regoggles/ap-boot.sh
+		;;
+	on)
+		/etc/regoggles/ap-boot.sh
+		;;
+	off)
+		killall hostapd 2>/dev/null
+		[ -f /tmp/udhcpd-ap.pid ] && kill $(cat /tmp/udhcpd-ap.pid) 2>/dev/null
+		echo "AP off"
+		;;
+	status)
+		[ -f /etc/regoggles/ap.band5 ] && echo "band: 5G" || echo "band: 2.4G"
+		pidof hostapd >/dev/null && echo "hostapd: running (pid $(pidof hostapd))" || echo "hostapd: down"
+		pidof udhcpd >/dev/null && echo "udhcpd: running" || echo "udhcpd: down"
+		ifconfig wlan0 2>/dev/null | grep -o 'inet addr:[0-9.]*'
+		tail -3 /tmp/ap.log 2>/dev/null
+		;;
+	*) usage; return 1 ;;
+	esac
+}
+
+# ---- power bench ----
+POWER_PID=/tmp/power
+IPERF_HOST=${IPERF_HOST:-192.168.9.2}
+
+power_off() {
+	for f in $POWER_PID-*.pid; do
+		[ -s "$f" ] && kill $(cat "$f") 2>/dev/null
+		rm -f "$f"
+	done
+	killall -9 iperf3 dd 2>/dev/null
+	echo "power load off"
+}
+
+cmd_power() {
+	case "$1" in
+	off)	power_off ;;
+	cpu)
+		while :; do :; done &
+		echo $! > $POWER_PID-cpu1.pid
+		while :; do :; done &
+		echo $! > $POWER_PID-cpu2.pid
+		echo "both cores spinning" ;;
+	wifi10|wifi20|wifi40|wifi50)
+		iperf3 -c $IPERF_HOST -u -b ${1#wifi}M -t 86400 -l 1400 >/dev/null 2>&1 &
+		echo $! > $POWER_PID-wifi.pid
+		echo "wifi UDP TX ${1#wifi}M -> $IPERF_HOST (iperf3 -s there)" ;;
+	emmc)
+		dd if=/dev/mmcblk0 of=/dev/null bs=1M >/dev/null 2>&1 &
+		echo $! > $POWER_PID-emmc.pid
+		echo "emmc read loop" ;;
+	stdby)
+		power_off
+		ifconfig wlan0 down 2>/dev/null
+		echo "standby-ish: wifi down, loads off" ;;
+	*)
+		echo "usage: t power <cpu|wifi10|wifi20|wifi40|wifi50|emmc|stdby|off>"
+		echo "  (isp1/isp2 not ported: demo_video_in not in this image)"
+		;;
+	esac
+}
+
+cmd_stop() {
+	[ -s $RTSP_PID ] && kill $(cat $RTSP_PID) 2>/dev/null
+	rm -f $RTSP_PID
+	killall rtsp_stream regoggles-webrtcd 2>/dev/null
+	power_off
+	echo "stopped"
+}
+
+case "${1:-help}" in
+keys)    shift; cmd_keys "$@" ;;
+bt)      shift; cmd_bt "$@" ;;
+imu)     shift; cmd_imu "$@" ;;
+led)     shift; cmd_led "$@" ;;
+play)    shift; cmd_play "$@" ;;
+rec)     shift; cmd_rec "$@" ;;
+vol)     shift; cmd_vol "$@" ;;
+mic)     shift; cmd_mic "$@" ;;
+rtsp)    shift; cmd_rtsp "$@" ;;
+tof)     shift; cmd_tof "$@" ;;
+fwd)     shift; cmd_fwd "$@" ;;
+ap)      shift; cmd_ap "$@" ;;
+wifi)    shift; cmd_wifi "$@" ;;
+power)   shift; cmd_power "$@" ;;
+stop)    shift; cmd_stop "$@" ;;
+ncm|adb) echo "USB mode switch not ported to this image yet (adb-only bench)" ;;
+help|*)  usage ;;
+esac

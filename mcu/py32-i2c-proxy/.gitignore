@@ -1,0 +1,5 @@
+build/
+# Firmware binaries are build artifacts (make reproduces them from src). Keep
+# only the single latest first-flash snapshot in-tree — never historical versions.
+prebuilt/*
+!prebuilt/py32-i2c-proxy-v*-prod.bin

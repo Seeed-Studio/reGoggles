@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title>A/B update and recovery flow</title>
+<desc>An uploaded image installs into the inactive slot. On the next boot the slot is confirmed after a healthy run, otherwise rollback or the USB FEL recovery path takes over.</desc>
+<defs>
+  <filter id="card-shadow" x="-12%" y="-12%" width="124%" height="132%">
+    <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+</defs>
+<rect width="960" height="470" rx="16" fill="#FFFFFF"/>
+<text x="42" y="44" font-size="20" fill="#0F172A" font-weight="700" text-anchor="start">A/B update and recovery</text>
+<text x="42" y="66" font-size="12" fill="#64748B" font-weight="400" text-anchor="start">Updates never overwrite the running slot; an unhealthy boot falls back, and a dead board enters USB FEL.</text>
+<rect x="24" y="110" width="158" height="96" rx="12" fill="#EFF6FF" stroke="none" stroke-width="1.25"/>
+<rect x="24" y="110" width="5" height="96" rx="2.5" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="103.0" y="147.5" font-size="13.2" fill="#1D4ED8" font-weight="700" text-anchor="middle">1 · Upload</text>
+<text x="103.0" y="164.32" font-size="10.2" fill="#1D4ED8" font-weight="400" text-anchor="middle">POST /v1/ota/upload</text>
+<text x="103.0" y="179.10999999999999" font-size="10.2" fill="#1D4ED8" font-weight="400" text-anchor="middle">.swu in the upload area</text>
+<line x1="182" y1="158" x2="188.8" y2="158.0" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="196.0,158.0 187.0,154.2 187.0,161.8" fill="#2563EB"/>
+<rect x="196" y="110" width="158" height="96" rx="12" fill="#EFF6FF" stroke="none" stroke-width="1.25"/>
+<rect x="196" y="110" width="5" height="96" rx="2.5" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="275.0" y="147.5" font-size="13.2" fill="#1D4ED8" font-weight="700" text-anchor="middle">2 · Install</text>
+<text x="275.0" y="164.32" font-size="10.2" fill="#1D4ED8" font-weight="400" text-anchor="middle">ota.install.local</text>
+<text x="275.0" y="179.10999999999999" font-size="10.2" fill="#1D4ED8" font-weight="400" text-anchor="middle">write the inactive slot</text>
+<line x1="354" y1="158" x2="360.8" y2="158.0" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="368.0,158.0 359.0,154.2 359.0,161.8" fill="#2563EB"/>
+<rect x="368" y="110" width="158" height="96" rx="12" fill="#EFF6FF" stroke="none" stroke-width="1.25"/>
+<rect x="368" y="110" width="5" height="96" rx="2.5" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="447.0" y="147.5" font-size="13.2" fill="#1D4ED8" font-weight="700" text-anchor="middle">3 · Reboot</text>
+<text x="447.0" y="164.32" font-size="10.2" fill="#1D4ED8" font-weight="400" text-anchor="middle">switch boot slot</text>
+<text x="447.0" y="179.10999999999999" font-size="10.2" fill="#1D4ED8" font-weight="400" text-anchor="middle">bootcount armed</text>
+<line x1="526" y1="158" x2="532.8" y2="158.0" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="540.0,158.0 531.0,154.2 531.0,161.8" fill="#2563EB"/>
+<rect x="540" y="110" width="158" height="96" rx="12" fill="#EFF6FF" stroke="none" stroke-width="1.25"/>
+<rect x="540" y="110" width="5" height="96" rx="2.5" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="619.0" y="147.5" font-size="13.2" fill="#1D4ED8" font-weight="700" text-anchor="middle">4 · Verify</text>
+<text x="619.0" y="164.32" font-size="10.2" fill="#1D4ED8" font-weight="400" text-anchor="middle">health check</text>
+<text x="619.0" y="179.10999999999999" font-size="10.2" fill="#1D4ED8" font-weight="400" text-anchor="middle">confirm the new slot</text>
+<line x1="619" y1="206" x2="619.0" y2="242.8" stroke="#2E8B3A" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="619.0,250.0 622.8,241.0 615.2,241.0" fill="#2E8B3A"/>
+<rect x="500" y="250" width="280" height="66" rx="12" fill="#ECFDF3" stroke="none" stroke-width="1.25"/>
+<rect x="500" y="250" width="5" height="66" rx="2.5" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="640.0" y="279.83" font-size="13" fill="#216E2C" font-weight="700" text-anchor="middle">Healthy boot → confirmed</text>
+<text x="640.0" y="296.58" font-size="10.2" fill="#216E2C" font-weight="400" text-anchor="middle">bootcount cleared, slot becomes active</text>
+<line x1="160" y1="206" x2="160.0" y2="242.8" stroke="#C2670A" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="5 4"/>
+<polygon points="160.0,250.0 163.8,241.0 156.2,241.0" fill="#C2670A"/>
+<rect x="24" y="250" width="420" height="66" rx="12" fill="#FFF7ED" stroke="none" stroke-width="1.25"/>
+<rect x="24" y="250" width="5" height="66" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="234.0" y="279.83" font-size="13" fill="#8A4705" font-weight="700" text-anchor="middle">Failed boot → rollback</text>
+<text x="234.0" y="296.58" font-size="10.2" fill="#8A4705" font-weight="400" text-anchor="middle">bootcount reaches the limit: switch to the previous slot</text>
+<line x1="230" y1="316" x2="230.0" y2="352.8" stroke="#DC2626" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="5 4"/>
+<polygon points="230.0,360.0 233.8,351.0 226.2,351.0" fill="#DC2626"/>
+<rect x="24" y="360" width="360" height="66" rx="12" fill="#FEF2F2" stroke="none" stroke-width="1.25"/>
+<rect x="24" y="360" width="5" height="66" rx="2.5" fill="#DC2626" stroke="none" stroke-width="1.25"/>
+<text x="204.0" y="389.83" font-size="13" fill="#991B1B" font-weight="700" text-anchor="middle">Both slots fail → USB FEL</text>
+<text x="204.0" y="406.58" font-size="10.2" fill="#991B1B" font-weight="400" text-anchor="middle">the board waits in efex; flash a verified image</text>
+<rect x="500" y="360" width="436" height="66" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="500" y="360" width="5" height="66" rx="2.5" fill="#334155" stroke="none" stroke-width="1.25"/>
+<text x="718.0" y="389.83" font-size="13" fill="#0F172A" font-weight="700" text-anchor="middle">Manual recovery</text>
+<text x="718.0" y="406.58" font-size="10.2" fill="#64748B" font-weight="400" text-anchor="middle">ota.rollback · sys.reboot {mode:&quot;efex&quot;} · factory reset</text>
+</svg>

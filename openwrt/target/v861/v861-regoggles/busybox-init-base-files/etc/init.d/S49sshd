@@ -1,0 +1,42 @@
+#!/bin/sh
+# S49sshd — dropbear SSH, gated by the /etc/regoggles/ssh.off marker
+# (same convention as stream.off). Credentials are the shared /etc/shadow
+# store (busybox passwd); public keys land in /etc/dropbear/authorized_keys
+# via regoggles.auth auth.keys.* (admin-only). Host keys persist in
+# /etc/dropbear (rootfs overlay), generated on first start.
+case "$1" in
+start|boot)
+	[ -f /etc/regoggles/ssh.off ] && exit 0
+	mkdir -p /etc/dropbear
+	# this image's dropbear is the size-reduced build: RSA-only keygen
+	# (dropbearkey here rejects ecdsa/ed25519 with 'Unknown key type').
+	# The image ships a 0-BYTE placeholder key (package artifact) and
+	# dropbearkey refuses to overwrite an existing file — remove the
+	# stub first (verified on board: rm + gen + start boots sshd).
+	if [ ! -s /etc/dropbear/dropbear_rsa_host_key ]; then
+		rm -f /etc/dropbear/dropbear_rsa_host_key
+		# A key made before the kernel's random pool is seeded (about 10 s
+		# into boot) is predictable: /dev/random answers once it is. The
+		# wait runs aside so boot does not sit behind it; with no seed
+		# after 30 s the key is made anyway.
+		( timeout 30 head -c 1 /dev/random >/dev/null 2>&1
+		dropbearkey -t rsa -f /etc/dropbear/dropbear_rsa_host_key \
+			>/dev/null 2>&1
+		exec dropbear >/dev/null 2>&1 ) &
+		exit 0
+	fi
+	dropbear >/dev/null 2>&1
+	;;
+stop)
+	killall dropbear 2>/dev/null
+	;;
+restart)
+	"$0" stop
+	sleep 1
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}" >&2
+	exit 1
+	;;
+esac

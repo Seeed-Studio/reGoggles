@@ -1,0 +1,79 @@
+Subject: udc: sun252iw1 — ep3 as an interrupt endpoint, so NCM and adb fit
+
+The endpoint table gives this controller two bulk pairs (ep1, ep2) and three
+isochronous-only endpoints (ep3..5). NCM needs three endpoints (bulk in, bulk
+out, interrupt in) and FunctionFS adb two: five for four usable ones, so the
+second function failed with "cdc_network: can't bind, err -19".
+
+Endpoint types are software-configured on this UDC (sunxi_udc_ep_enable sets
+the type from the descriptor; the FIFO map is looked up by endpoint name), as
+the vendor USB guide describes. ep3 becomes an interrupt endpoint on
+CONFIG_ARCH_SUN252IW1 only (512 bytes of FIFO, as the vendor sizes its INT
+endpoints); ep4 and ep5 stay isochronous. Nothing here used them.
+
+The gadget core lets a bulk endpoint serve an interrupt descriptor (not the
+other way round), so a composite must bind adb before NCM, or NCM's notify
+endpoint takes ep2in and adb is left without a bulk IN.
+---
+ bsp/drivers/usb/sunxi_usb/include/sunxi_udc.h |  6 ++++++
+ bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c     | 17 ++++++++++++++++-
+ 2 files changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/bsp/drivers/usb/sunxi_usb/include/sunxi_udc.h a/bsp/drivers/usb/sunxi_usb/include/sunxi_udc.h
+--- a/bsp/drivers/usb/sunxi_usb/include/sunxi_udc.h
++++ b/bsp/drivers/usb/sunxi_usb/include/sunxi_udc.h
+@@ -110,6 +110,7 @@
+ static const char ep3_iso_name[]     = "ep3-iso";
+ static const char ep4_iso_name[]     = "ep4-iso";
+ static const char ep5_iso_name[]     = "ep5-iso";
++static const char ep3_int_name[]     = "ep3-int";
+ 
+ struct sw_udc_fifo {
+ 	const char *name;
+@@ -148,7 +149,12 @@
+ 	{ep1out_bulk_name, 1536, 1024, 1},
+ 	{ep2in_bulk_name,  2560, 1024, 1},
+ 	{ep2out_bulk_name, 3584, 1024, 1},
++#if IS_ENABLED(CONFIG_ARCH_SUN252IW1)
++	/* ep3 as interrupt: NCM (3 endpoints) and adb (2) share the five numbers */
++	{ep3_int_name,     4608, 512,  0},
++#else
+ 	{ep3_iso_name,     4608, 1024, 0},
++#endif
+ 	{ep4_iso_name,     5632, 1024, 0},
+ 	{ep5_iso_name,     6656, 1024, 0},
+ };
+diff --git a/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c a/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c
+--- a/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c
++++ b/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c
+@@ -3672,6 +3672,22 @@
+ 	},
+ 
+ 
++#if IS_ENABLED(CONFIG_ARCH_SUN252IW1)
++	.ep[5] = {
++		.num			= 3,
++		.ep = {
++			.name		= ep3_int_name,
++			.ops		= &sunxi_udc_ep_ops,
++			.maxpacket	= SW_UDC_EP_FIFO_SIZE,
++			.maxpacket_limit = SW_UDC_EP_FIFO_SIZE,
++			.caps	= USB_EP_CAPS(USB_EP_CAPS_TYPE_INT,
++					USB_EP_CAPS_DIR_ALL),
++		},
++		.dev		        = &sunxi_udc,
++		.bEndpointAddress   = 3,
++		.bmAttributes	    = USB_ENDPOINT_XFER_INT,
++	},
++#else
+ 	.ep[5] = {
+ 		.num			= 3,
+ 		.ep = {
+@@ -3686,6 +3702,7 @@
+ 		.bEndpointAddress   = 3,
+ 		.bmAttributes	    = USB_ENDPOINT_XFER_ISOC,
+ 	},
++#endif
+ 
+ 	.ep[6] = {
+ 		.num			= 4,

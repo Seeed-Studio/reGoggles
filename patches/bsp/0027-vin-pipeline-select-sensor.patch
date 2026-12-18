@@ -1,0 +1,65 @@
+From: reGoggles EVT2 bring-up
+Subject: [PATCH] vin: pipeline walk prefers the sensor the vinc selected
+
+With CONFIG_DEF_MEDIA_LINK=y every sensor->MIPI and ISP->scaler link is
+created enabled. Two sensors on one MIPI (ToF VL53L9 + camera-2 SC1220 on
+MIPI1 behind the TMUX) therefore both link into mipi1, and two vincs on
+one scaler (the ToF node and a cam0 raw node sharing vipp 12) both link
+into it; vin_md_prepare_pipeline takes the first enabled link, so video4
+(ToF) drove camera-2's driver (bench 2026-12-01). The per-open link mode
+is no way out: it needs a TDM RX on every vinc and the ToF raw path has
+none. Instead, resolve the vinc from its video device and prefer the
+enabled link coming from the sensor (sensor_sel) and the ISP (isp_sel)
+it selected. Nodes with a single source are unchanged: the preferred
+--- a/bsp/drivers/vin/vin.c	2026-12-01 09:23:35.555393104 +0000
++++ b/bsp/drivers/vin/vin.c	2026-12-01 09:56:01.806296781 +0000
+@@ -82,9 +82,29 @@
+ extern struct rpmsg_driver rpmsg_vin_client;
+ #endif
+ 
++/* Several sensors may sit on one MIPI (ToF + camera-2 on MIPI1) and the
++ * default links are all enabled, so the first enabled link is not
++ * necessarily the sensor this vinc selected: prefer that one. */
++static struct media_entity *vin_md_selected_sensor(struct media_entity *me)
++{
++	struct vin_core *vinc;
++	struct vin_md *vind;
++	struct modules_config *module;
++
++	if (me->obj_type != MEDIA_ENTITY_TYPE_VIDEO_DEVICE)
++		return NULL;
++	vinc = video_get_drvdata(media_entity_to_video_device(me));
++	vind = dev_get_drvdata(vinc->v4l2_dev->dev);
++	module = &vind->modules[vinc->sensor_sel];
++	if (module->sensors.valid_idx == NO_VALID_SENSOR)
++		return NULL;
++	return &module->modules.sensor[module->sensors.valid_idx].sd->entity;
++}
++
+ static void vin_md_prepare_pipeline(struct vin_pipeline *p,
+ 				  struct media_entity *me)
+ {
++	struct media_entity *sel_sensor = vin_md_selected_sensor(me);
+ 	struct v4l2_subdev *sd;
+ 	int i;
+ 
+@@ -97,6 +117,7 @@
+ 		/* Find remote source pad */
+ 		for (i = 0; i < me->num_pads; i++) {
+ 			struct media_pad *spad = &me->pads[i];
++			struct media_link *link;
+ 
+ 			if (!(spad->flags & MEDIA_PAD_FL_SINK))
+ 				continue;
+@@ -105,6 +126,11 @@
+ #else
+ 			pad = media_entity_remote_pad(spad);
+ #endif
++			if (sel_sensor)
++				list_for_each_entry(link, &me->links, list)
++					if (link->sink == spad && (link->flags & MEDIA_LNK_FL_ENABLED) &&
++					    link->source->entity == sel_sensor)
++						pad = link->source;
+ 			if (pad)
+ 				break;
+ 		}

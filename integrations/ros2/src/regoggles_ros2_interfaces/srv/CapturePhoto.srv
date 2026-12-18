@@ -1,0 +1,13 @@
+# Capture one JPEG photo.
+uint8 cam             # 0 = built-in (right side), 1 = external module
+uint8 quality         # 10..99; 0 = device default (85)
+string dir            # empty = let the device create a photo session
+
+---
+bool ok
+string session_id
+string file           # file name inside the session, e.g. cam0.jpg
+uint32 width
+uint32 height
+uint64 bytes
+string error

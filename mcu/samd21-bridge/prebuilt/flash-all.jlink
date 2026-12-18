@@ -1,0 +1,20 @@
+// reGoggles MODULE2 SAMD21 — first-time / full flash (J-Link Commander).
+//
+// Put this file next to the three .bin files, then run from that folder:
+//   "C:\Program Files\SEGGER\JLink_V940\JLink.exe" -CommanderScript flash-all.jlink
+//
+// The chip is erased first, so the boot metadata (active slot, config) is
+// cleared and the bootloader starts from its factory default: slot A.
+// A SWD-flashed slot carries no metadata entry; the bootloader accepts it
+// when the vector table looks valid ("bench adoption", SPEC §6.2).
+
+si SWD
+speed 1000
+device ATSAMD21G18A
+connect
+erase
+loadbin samd21-bootloader-0x0000.bin,0x0000
+loadbin samd21-app-slotA-0x6000.bin,0x6000
+r
+g
+qc

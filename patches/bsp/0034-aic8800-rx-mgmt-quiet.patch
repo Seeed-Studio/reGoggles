@@ -1,0 +1,29 @@
+Subject: aic8800: the out-of-range management-frame drop is not logged per frame
+
+In AP mode the driver's sanity check (a management frame of at most 24 or
+more than 768 bytes — the bench sees 1544-byte ones) fired up to dozens of
+times a second: one plain printk per frame, more than everything else in the
+log together. The frame is dropped either way; what is left is a rate-limited
+debug line (a few a minute) that still shows the length, should anyone look
+into what these frames are.
+
+---
+ bsp/drivers/net/wireless/aic8800/aic8800_fdrv/rwnx_rx.c |    7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+--- a/bsp/drivers/net/wireless/aic8800/aic8800_fdrv/rwnx_rx.c
++++ b/bsp/drivers/net/wireless/aic8800/aic8800_fdrv/rwnx_rx.c
+@@ -574,7 +574,12 @@
+ 	//printk("rwnx_rx_mgmt\n");
+ 	if (ieee80211_is_mgmt(mgmt->frame_control) &&
+ 		(skb->len <= 24 || skb->len > 768)) {
+-		printk("mgmt err\n");
++		/* up to dozens a second in AP mode: a few lines a minute keep a trace
++		 * without flooding the log */
++		static DEFINE_RATELIMIT_STATE(mgmt_err_rs, 60 * HZ, 3);
++		if (__ratelimit(&mgmt_err_rs))
++			printk(KERN_DEBUG "aic8800: mgmt frame out of range (len %u)\n",
++			       skb->len);
+ 		return;
+ 	}
+ 	if (ieee80211_is_beacon(mgmt->frame_control)) {

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Arm the hardware watchdog boot guard at the start of rcS (before mounts,
+# module loading, load_script, and rc.final). Disarmed once otad confirms the
+# boot (/tmp/boot-confirmed); otherwise lets WDT reset into U-Boot bootcount.
+[ -x /usr/sbin/regoggles-bootguard ] && /usr/sbin/regoggles-bootguard >/dev/null 2>&1 &
+# Blink the green LED while booting; S99userapps stops it and turns it off.
+if [ -w /sys/class/leds/regoggles:green/brightness ]; then
+	_gbr="$(sed -n 's/^green=//p' /etc/regoggles/led.conf 2>/dev/null | head -1)"
+	[ -n "$_gbr" ] && [ "$_gbr" -ge 0 ] && [ "$_gbr" -le 255 ] 2>/dev/null || _gbr=255
+	if [ "$_gbr" -gt 0 ]; then
+		( trap "" HUP; i=0
+		  while [ $i -lt 120 ]; do
+			echo "$_gbr" > /sys/class/leds/regoggles:green/brightness 2>/dev/null
+			usleep 250000
+			echo 0 > /sys/class/leds/regoggles:green/brightness 2>/dev/null
+			usleep 250000
+			i=$((i + 1))
+		  done
+		  echo 0 > /sys/class/leds/regoggles:green/brightness 2>/dev/null
+		) </dev/null >/dev/null 2>&1 &
+		echo $! > /tmp/boot-led.pid
+	fi
+fi

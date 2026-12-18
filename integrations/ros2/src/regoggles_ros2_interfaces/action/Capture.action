@@ -1,0 +1,23 @@
+# A capture session (video/audio/IMU/ToF tracks) through regoggles.capture.
+string[] types          # video0, video1, audio, imu0, imu1, tof
+uint16 segment_s        # 0 = one file, default 60
+uint16 duration_s       # 0 = run until canceled
+uint8 imu_odr           # 1..960, 0 = device default (120)
+string audio_mode       # "mp4" / "wav" / "" = device default
+uint8[] audio_mics      # 0 left, 1 right, 2 middle; empty = device default
+int8 audio_gain_db      # -30..30
+bool auto_resume
+
+---
+bool ok
+string session_id
+string dir
+string[] files
+uint64 total_bytes
+string error
+
+---
+string state            # starting / recording / closed / interrupted
+uint32 elapsed_s
+string[] active_tracks
+string error

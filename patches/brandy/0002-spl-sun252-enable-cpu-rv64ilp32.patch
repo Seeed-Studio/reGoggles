@@ -1,0 +1,32 @@
+From: reGoggles EVT2 bring-up
+Subject: [PATCH] spl: sun252iw1p1: enable CFG_CPU_RV64ILP32 for the rv64 boot chain
+
+The stock common.mk leaves CFG_CPU_RV64ILP32 commented out, so the whole
+SPL/boot0 chain builds rv32 (march rv32imafdcv..., ELF32). With a rv64
+kernel this dies at the first RV64-only instruction: boot0(rv32) ->
+opensbi(lp64d) hangs silently at the handoff, and with the default rv32
+opensbi+u-boot the kernel takes "Illegal instruction" at _start_kernel+0x24
+(addiw, EPC 0x40000124, TVAL 0x6002829b — observed on EVT2 2026-10-23).
+
+Uncommenting the flag switches spl to march
+rv64imafdcv_zicbom_..._xtheadc_xtheadvdot / lp64 / elf64lriscv with the
+boot0_e907_lp64.lds link script and the rv64 dram/secure lib variants
+(all already present in the SDK), so E907 boot brings the C907 up in
+rv64 and hands off to the lp64d OpenSBI. Pairs with the regoggles board's
+u-boot RV64I/lp64.lds fragment and boot_package.cfg (lp64d opensbi).
+
+---
+ brandy/brandy-2.0/spl/board/sun252iw1p1/common.mk | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/brandy/brandy-2.0/spl/board/sun252iw1p1/common.mk b/brandy/brandy-2.0/spl/board/sun252iw1p1/common.mk
+--- a/brandy/brandy-2.0/spl/board/sun252iw1p1/common.mk
++++ b/brandy/brandy-2.0/spl/board/sun252iw1p1/common.mk
+@@ -17,6 +17,6 @@
+
+ # cpu cfg
+-# CFG_CPU_RV64ILP32=y
++CFG_CPU_RV64ILP32=y
+
+ # power
+ CFG_SUNXI_POWER=y

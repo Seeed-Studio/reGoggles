@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: (GPL-2.0+ or MIT)
+/*
+ * reGoggles goggles (EVT2 hardware, no display), normal (non-fastboot)
+ * U-Boot device tree
+ */
+
+/dts-v1/;
+
+#include "sun252iw1p1.dtsi"
+
+/ {
+	model = "sun252iw1";
+	compatible = "allwinner,v861", "riscv,sun252iw1p1";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+};
+
+&mmc0 {
+	cd-gpios = <&pio 5 6 GPIO_ACTIVE_LOW>;	/* PF6 */
+	bus-width = <4>;
+	status = "disabled";
+};
+
+&mmc2 {
+	bus-width = <8>;
+	cap-mmc-highspeed;
+	mmc-ddr-1_8v;
+	max-frequency = <150000000>;
+	sdc_ex_dly_used = <2>;
+	sdc_tm4_hs200_max_freq = <150>;
+	sdc_tm4_hs400_max_freq = <150>;
+	sdc_tm4_win_th = <0x7>;
+	sdc_io_1v8 = <0x1>;
+	write-para-for-brom = <0x1>;
+	status = "disabled";
+};
+
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_ph_pins>;
+	status = "okay";
+};
+
+&target {
+	auto_fel = <0>;
+	burn_key = <1>;
+	storage_type = <1>;
+};
+
+&pio {
+	uart0_ph_pins: uart0-ph-pins {
+		pins = "PH9", "PH10";
+		function = "mux@5";
+	};
+
+	spi0_pins_default: spi0@0 {
+		pins = "PC0", "PC2", "PC3"; /* clk, mosi, miso */
+		function = "spi0";
+		drive-strength = <20>;
+	};
+
+	spi0_pins_cs: spi0@1 {
+		pins = "PC1", "PC4", "PC5", "PC6";
+		function = "spi0";
+		drive-strength = <20>;
+		bias-pull-up;
+	};
+
+	spif_pins_default: spif@0 {
+		pins = "PC0", "PC2", "PC3"; /* clk, mosi, miso */
+		function = "spif";
+		drive-strength = <20>;
+	};
+
+	spif_pins_cs: spif@1 {
+		pins = "PC1", "PC4", "PC5", "PC6";
+		function = "spif";
+		drive-strength = <20>;
+		bias-pull-up;
+	};
+
+	twi0_pins_default: twi0@0 {
+		pins = "PD20", "PD21";
+		function = "twi0_1";
+		drive-strength = <10>;
+	};
+
+	twi0_pins_sleep: twi0@1 {
+		pins = "PD20", "PD21";
+		function = "gpio_in";
+	};
+
+	twi1_pins_default: twi1@0 {
+		pins = "PA15", "PA16";
+		function = "twi1";
+		drive-strength = <10>;
+	};
+
+	twi2_pins_default: twi2@0 {
+		pins = "PE10", "PE11";
+		function = "twi2_1";
+		drive-strength = <10>;
+	};
+
+	twi3_pins_default: twi3@0 {
+		pins = "PD18", "PD19";
+		function = "twi3_1";
+		drive-strength = <10>;
+	};
+};
+
+&spi0 {
+	pinctrl-0 = <&spi0_pins_default>, <&spi0_pins_cs>;
+	pinctrl-names = "default";
+	sunxi,spi-bus-mode = <SUNXI_SPI_BUS_FLASH>;
+	sunxi,spi-cs-mode = <SUNXI_SPI_CS_SOFT>;
+	status = "disabled";
+
+	spi-nor@0 {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "jedec,spi-nor";
+		reg = <0x0>;
+		spi-max-frequency = <100000000>;
+		spi-rx-bus-width = <0x04>;
+		spi-tx-bus-width = <0x04>;
+		status = "disabled";
+	};
+
+	spi-nand@0 {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "spi-nand";
+		reg = <0x0>;
+		spi-max-frequency = <100000000>;
+		spi-rx-bus-width = <0x04>;
+		spi-tx-bus-width = <0x04>;
+		status = "disabled";
+	};
+};
+
+&spif {
+	clock-frequency = <100000000>;
+	pinctrl-0 = <&spif_pins_default>, <&spif_pins_cs>;
+	pinctrl-names = "default";
+	status = "disabled";
+
+	spif-nor {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "jedec,spi-nor";
+		reg = <0x0>;
+		spif-max-frequency = <100000000>;
+		spif-rx-bus-width=<0x04>;
+		spif-tx-bus-width=<0x04>;
+		dtr_mode_enabled=<1>;
+		io_mode_enabled=<1>;
+		status = "disabled";
+	};
+};
+
+&twi0 {
+	clock-frequency = <400000>;
+	pinctrl-names = "default","sleep";
+	pinctrl-0 = <&twi0_pins_default>;
+	pinctrl-1 = <&twi0_pins_sleep>;
+	status = "okay";
+};
+
+&twi1 {
+	clock-frequency = <400000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&twi1_pins_default>;
+	status = "okay";
+};
+
+&power_sply {
+	axp333_dcdc1_vol = <1001000>;
+	axp333_aldo2_vol = <1001800>;
+	ts_bat_detect = <0>;
+};
+
+&twi2 {
+	clock-frequency = <400000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&twi2_pins_default>;
+	status = "okay";
+
+	pmu0: pmu@36 {
+		compatible = "x-powers,axp333";
+		reg = <0x36>;
+		status = "okay";
+
+		regulator0: regulators@0 {
+			reg_axp333_dcdc1: dcdc1 {
+				regulator-name = "axp333-dcdc1";
+			};
+			reg_axp333_dcdc2: dcdc2 {
+				regulator-name = "axp333-dcdc2";
+			};
+			reg_axp333_dcdc3: dcdc3 {
+				regulator-name = "axp333-dcdc3";
+			};
+			reg_axp333_aldo1: aldo1 {
+				regulator-name = "axp333-aldo1";
+			};
+			reg_axp333_aldo2: aldo2 {
+				regulator-name = "axp333-aldo2";
+			};
+		};
+	};
+
+	bmu0: bmu@34 {
+		compatible = "x-powers,axp517";
+		reg = <0x34>;
+		status = "disabled";
+	};
+};
+
+&twi3 {
+	clock-frequency = <400000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&twi3_pins_default>;
+	status = "okay";
+};
+
+&sunxi_flashmap {
+	nor_map {
+		flash_size = <32768>;
+		logic_offset = <2784>;
+		secure_logic_offset = <2784>;
+		rtos_logic_offset = <2016>;
+		rtos_secure_logic_offset = <2016>;
+		boot_param_start = <120>;
+		boot_param_size = <8>;
+		uboot_start = <128>;
+		uboot_size = <1920>;
+		boot0_start = <0>;
+		status = "okay";
+	};
+};
+
+&platform {
+	debug_mode = <8>;
+};

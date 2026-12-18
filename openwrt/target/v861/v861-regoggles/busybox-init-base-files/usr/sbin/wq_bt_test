@@ -1,0 +1,6 @@
+#!/bin/sh
+exec 3<>/dev/wq_ctl || exit 1
+echo "F $*" >&3 || exit 1
+out=$(cat <&3 | tail -c +2)
+printf '%s\n' "${out:-ERR empty}"
+case "$out" in OK*) exit 0 ;; *) exit 1 ;; esac

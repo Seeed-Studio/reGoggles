@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title>reGoggles platform layers</title>
+<desc>Five layers: clients, interfaces, device services, Linux kernel and drivers, and the two-chip hardware with sensors and expansion ports.</desc>
+<defs>
+  <filter id="card-shadow" x="-12%" y="-12%" width="124%" height="132%">
+    <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+</defs>
+<rect width="960" height="560" rx="16" fill="#FFFFFF"/>
+<text x="42" y="44" font-size="20" fill="#0F172A" font-weight="700" text-anchor="start">Platform layers</text>
+<text x="42" y="66" font-size="12" fill="#64748B" font-weight="400" text-anchor="start">Clients reach one device API; device services own the hardware and keep data off the control path.</text>
+<rect x="24" y="92" width="912" height="66" rx="12" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1.25"/>
+<text x="40" y="116" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">CLIENTS</text>
+<rect x="40" y="124" width="83.012" height="30" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+<text x="81.506" y="143.13" font-size="11.8" fill="#0F172A" font-weight="500" text-anchor="middle">Web console</text>
+<rect x="131.012" y="124" width="83.248" height="30" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+<text x="172.636" y="143.13" font-size="11.8" fill="#0F172A" font-weight="500" text-anchor="middle">Python SDK</text>
+<rect x="222.26" y="124" width="76.404" height="30" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+<text x="260.462" y="143.13" font-size="11.8" fill="#0F172A" font-weight="500" text-anchor="middle">BLE client</text>
+<rect x="306.664" y="124" width="111.33200000000001" height="30" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+<text x="362.33" y="143.13" font-size="11.8" fill="#0F172A" font-weight="500" text-anchor="middle">ROS 2 (preview)</text>
+<rect x="425.996" y="124" width="100.71200000000002" height="30" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+<text x="476.352" y="143.13" font-size="11.8" fill="#0F172A" font-weight="500" text-anchor="middle">MCP (preview)</text>
+<line x1="480" y1="158" x2="480.0" y2="166.8" stroke="#2563EB" stroke-width="1.6" stroke-linecap="round"/>
+<polygon points="480.0,174.0 483.8,165.0 476.2,165.0" fill="#2563EB"/>
+<rect x="24" y="174" width="912" height="66" rx="12" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.25"/>
+<text x="40" y="198" font-size="11.5" fill="#1D4ED8" font-weight="700" text-anchor="start" letter-spacing="0.8">INTERFACES</text>
+<rect x="40" y="206" width="97.172" height="30" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="88.586" y="225.13" font-size="11.8" fill="#1D4ED8" font-weight="500" text-anchor="middle">HTTP /v1/call</text>
+<rect x="145.172" y="206" width="143.428" height="30" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="216.886" y="225.13" font-size="11.8" fill="#1D4ED8" font-weight="500" text-anchor="middle">WebSocket /v1/events</text>
+<rect x="296.6" y="206" width="66.964" height="30" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="330.082" y="225.13" font-size="11.8" fill="#1D4ED8" font-weight="500" text-anchor="middle">BLE pipe</text>
+<rect x="371.564" y="206" width="101.65599999999999" height="30" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="422.392" y="225.13" font-size="11.8" fill="#1D4ED8" font-weight="500" text-anchor="middle">RTSP · WebRTC</text>
+<rect x="481.22" y="206" width="106.84799999999997" height="30" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="534.644" y="225.13" font-size="11.8" fill="#1D4ED8" font-weight="500" text-anchor="middle">mDNS discovery</text>
+<line x1="480" y1="240" x2="480.0" y2="248.8" stroke="#2563EB" stroke-width="1.6" stroke-linecap="round"/>
+<polygon points="480.0,256.0 483.8,247.0 476.2,247.0" fill="#2563EB"/>
+<rect x="24" y="256" width="912" height="92" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.6" filter="url(#card-shadow)"/>
+<text x="40" y="280" font-size="11.5" fill="#1D4ED8" font-weight="700" text-anchor="start" letter-spacing="0.8">DEVICE SERVICES (UBUS)</text>
+<text x="40" y="309" font-size="17" fill="#1D4ED8" font-weight="700" text-anchor="start">regogglesd</text>
+<text x="140" y="309" font-size="11.2" fill="#1D4ED8" font-weight="400" text-anchor="start">gateway · auth · events · capture · files</text>
+<rect x="40" y="320" width="41.296" height="26" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="60.647999999999996" y="336.92" font-size="11.2" fill="#1D4ED8" font-weight="500" text-anchor="middle">sysd</text>
+<rect x="89.29599999999999" y="320" width="61.68" height="26" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="120.136" y="336.92" font-size="11.2" fill="#1D4ED8" font-weight="500" text-anchor="middle">camerad</text>
+<rect x="158.976" y="320" width="58.768" height="26" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="188.36" y="336.92" font-size="11.2" fill="#1D4ED8" font-weight="500" text-anchor="middle">sensord</text>
+<rect x="225.744" y="320" width="50.256" height="26" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="250.872" y="336.92" font-size="11.2" fill="#1D4ED8" font-weight="500" text-anchor="middle">audiod</text>
+<rect x="284.0" y="320" width="41.296" height="26" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="304.648" y="336.92" font-size="11.2" fill="#1D4ED8" font-weight="500" text-anchor="middle">tofd</text>
+<rect x="333.296" y="320" width="41.296" height="26" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="353.944" y="336.92" font-size="11.2" fill="#1D4ED8" font-weight="500" text-anchor="middle">otad</text>
+<rect x="382.592" y="320" width="50.256" height="26" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="407.71999999999997" y="336.92" font-size="11.2" fill="#1D4ED8" font-weight="500" text-anchor="middle">inputd</text>
+<rect x="440.84799999999996" y="320" width="32.784" height="26" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="457.23999999999995" y="336.92" font-size="11.2" fill="#1D4ED8" font-weight="500" text-anchor="middle">iod</text>
+<rect x="481.63199999999995" y="320" width="91.696" height="26" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1"/>
+<text x="527.4799999999999" y="336.92" font-size="11.2" fill="#1D4ED8" font-weight="500" text-anchor="middle">media-pipeline</text>
+<line x1="480" y1="348" x2="480.0" y2="356.8" stroke="#334155" stroke-width="1.6" stroke-linecap="round"/>
+<polygon points="480.0,364.0 483.8,355.0 476.2,355.0" fill="#334155"/>
+<rect x="24" y="364" width="912" height="62" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.25"/>
+<text x="40" y="388" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">LINUX 6.6 · DRIVERS</text>
+<rect x="40" y="396" width="101.90400000000002" height="28" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+<text x="90.95200000000001" y="413.99" font-size="11.4" fill="#0F172A" font-weight="500" text-anchor="middle">VIN · ISP · VENC</text>
+<rect x="149.90400000000002" y="396" width="61.092000000000006" height="28" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+<text x="180.45000000000002" y="413.99" font-size="11.4" fill="#0F172A" font-weight="500" text-anchor="middle">IIO / IMU</text>
+<rect x="218.99600000000004" y="396" width="115.128" height="28" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+<text x="276.56000000000006" y="413.99" font-size="11.4" fill="#0F172A" font-weight="500" text-anchor="middle">ALSA / WQ7036AX</text>
+<rect x="342.124" y="396" width="77.964" height="28" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+<text x="381.106" y="413.99" font-size="11.4" fill="#0F172A" font-weight="500" text-anchor="middle">USB gadget</text>
+<rect x="428.088" y="396" width="76.14000000000001" height="28" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+<text x="466.158" y="413.99" font-size="11.4" fill="#0F172A" font-weight="500" text-anchor="middle">Wi-Fi · BLE</text>
+<rect x="512.2280000000001" y="396" width="97.34400000000001" height="28" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+<text x="560.9000000000001" y="413.99" font-size="11.4" fill="#0F172A" font-weight="500" text-anchor="middle">eMMC · thermal</text>
+<line x1="480" y1="426" x2="480.0" y2="434.8" stroke="#C2670A" stroke-width="1.6" stroke-linecap="round"/>
+<polygon points="480.0,442.0 483.8,433.0 476.2,433.0" fill="#C2670A"/>
+<rect x="24" y="442" width="912" height="96" rx="12" fill="#FFF7ED" stroke="#FED7AA" stroke-width="1.25"/>
+<text x="40" y="466" font-size="11.5" fill="#8A4705" font-weight="700" text-anchor="start" letter-spacing="0.8">HARDWARE</text>
+<rect x="40" y="474" width="380" height="52" rx="12" fill="#FFFFFF" stroke="#FED7AA" stroke-width="1.25"/>
+<rect x="40" y="474" width="5" height="52" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="230.0" y="496.46" font-size="13.2" fill="#8A4705" font-weight="700" text-anchor="middle">Allwinner V881M3-WB2</text>
+<text x="230.0" y="513.88" font-size="10.8" fill="#8A4705" font-weight="400" text-anchor="middle">rv64 · Linux 6.6 · 1 TOPS NPU · 128 MB DDR3</text>
+<rect x="432" y="474" width="240" height="52" rx="12" fill="#FFFFFF" stroke="#FED7AA" stroke-width="1.25"/>
+<rect x="432" y="474" width="5" height="52" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="552.0" y="496.46" font-size="13.2" fill="#8A4705" font-weight="700" text-anchor="middle">Wuqi WQ7036AX</text>
+<text x="552.0" y="513.88" font-size="10.8" fill="#8A4705" font-weight="400" text-anchor="middle">audio codec · BLE · power</text>
+<rect x="684" y="474" width="236" height="52" rx="12" fill="#FFFFFF" stroke="#FED7AA" stroke-width="1.25"/>
+<rect x="684" y="474" width="5" height="52" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="802.0" y="496.46" font-size="13.2" fill="#8A4705" font-weight="700" text-anchor="middle">Sensors and ports</text>
+<text x="802.0" y="513.88" font-size="10.8" fill="#8A4705" font-weight="400" text-anchor="middle">cameras · IMUs · mics · ToF</text>
+</svg>

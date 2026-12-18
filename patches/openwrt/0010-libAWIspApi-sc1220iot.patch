@@ -1,0 +1,39 @@
+Expose CONFIG_sc1220iot sensor option in libAWIspApi and clean build dir on prepare.
+
+--- a/openwrt/package/allwinner/vision/libAWIspApi/machinfo/v861/Config.in
++++ b/openwrt/package/allwinner/vision/libAWIspApi/machinfo/v861/Config.in
+@@ -285,4 +285,11 @@
+ 	help
+ 	  imx582 is for ipc.
+ 
++config sc1220iot
++	bool "use sensor sc1220iot"
++	depends on libisp_select_sensor
++	default n
++	help
++	  sc1220iot is for reGoggles.
++
+ endmenu
+--- a/openwrt/package/allwinner/vision/libAWIspApi/machinfo/v861/libisp_config.mk
++++ b/openwrt/package/allwinner/vision/libAWIspApi/machinfo/v861/libisp_config.mk
+@@ -124,6 +124,10 @@
+ endif
+ ifeq ($(CONFIG_imx582),y)
+     SENSOR_NAME+=imx582
++endif
++
++ifeq ($(CONFIG_sc1220iot),y)
++    SENSOR_NAME+=sc1220iot
+ endif
+ 
+ export SENSOR_NAME
+--- a/openwrt/package/allwinner/vision/libAWIspApi/Makefile
++++ b/openwrt/package/allwinner/vision/libAWIspApi/Makefile
+@@ -61,6 +61,7 @@
+ endif
+ 
+ define Build/Prepare
++	rm -rf $(PKG_BUILD_DIR)
+ 	$(INSTALL_DIR) $(PKG_BUILD_DIR)/src
+ 	$(CP) $(SRC_CODE_DIR)/* $(PKG_BUILD_DIR)/src
+ endef

@@ -1,0 +1,6 @@
+{
+  "name": "nvstore",
+  "version": "1.0.0",
+  "description": "reGoggles MODULE2 persisted-block storage (config + boot metadata)",
+  "build": { "srcDir": "src" }
+}

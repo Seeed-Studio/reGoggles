@@ -1,0 +1,48 @@
+From: reGoggles overlay
+Subject: [PATCH] aic8800_fdrv: make WLAN hostwake GPIO optional (fix probe -1 without DT wlan_hostwake)
+
+rwnx_register_hostwake_irq() initializes ret = -1 and only ever sets it
+inside `if (wakeup_enable)`. sunxi_wlan_get_oob_irq() returns early
+WITHOUT writing *wakup_enable when the DT wlan node has no wlan_hostwake
+GPIO, leaving the caller's uninitialized stack local in place — on our
+build it reads 0, the block is skipped, and the function returns the
+initial -1, which the SDIO probe wrapper treats as a fatal error:
+
+    aicwf_sdio mmc2:390b:1: probe failed with error -1
+
+...after wlan0 was already created — the entire interface then gets
+torn down and rfkill powers the chip off (5 rc.modules retry passes,
+all doomed).
+
+The AIC8800D80 inside the V881 package has no hostwake line on the
+EVT2 board (netlist census: no hostwake net exists), so the driver must
+cope with its absence: default ret to 0 and initialize wakeup_enable so
+the no-GPIO case deterministically skips the wake-IRQ setup instead of
+failing the probe. SDIO-embedded interrupts (enable_sdio_irq) cover the
+event path.
+
+Board-verified on EVT2 first light 2026-09-29: without this patch the
+fdrv probe dies after "New interface create wlan0"; chip enumerates
+(SDR50), firmware loads (fmacfw_8800d80_u02), userconfig is read.
+
+---
+ bsp/drivers/net/wireless/aic8800/aic8800_fdrv/aicwf_sdio.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/bsp/drivers/net/wireless/aic8800/aic8800_fdrv/aicwf_sdio.c b/bsp/drivers/net/wireless/aic8800/aic8800_fdrv/aicwf_sdio.c
+--- a/bsp/drivers/net/wireless/aic8800/aic8800_fdrv/aicwf_sdio.c
++++ b/bsp/drivers/net/wireless/aic8800/aic8800_fdrv/aicwf_sdio.c
+@@ -230,9 +230,9 @@ static int rwnx_register_hostwake_irq(struct device *dev)
+
+ static int rwnx_register_hostwake_irq(struct device *dev)
+ {
+-	int ret = -1;
++	int ret = 0;
+ 	int irq_flags;
+-	int wakeup_enable;
++	int wakeup_enable = 0;
+ 	u32 hostwake_irq_num;
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
+ 	hostwake_irq_num = sunxi_wlan_get_oob_irq(&irq_flags, &wakeup_enable);
+--
+2.34.1

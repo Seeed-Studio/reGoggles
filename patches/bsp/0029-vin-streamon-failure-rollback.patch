@@ -1,0 +1,52 @@
+Subject: vin: a failed VIDIOC_STREAMON must not leave the node "streaming"
+
+vidioc_streamon() set VIN_STREAM even when the pipeline call failed (a
+sensor whose I2C is stuck at stream-on). The opener then saw a node that
+never delivers frames, could not reopen it (EBUSY until close) and could
+not retry: media-pipeline's bring-up restarts hit "video0 open busy" on
+every round and the record start failed for good (bench 2026-12-04).
+Keep the node in the off state like VIDIOC_STREAMOFF leaves it.
+
+--- a/bsp/drivers/vin/vin-video/vin_video.c
++++ b/bsp/drivers/vin/vin-video/vin_video.c
+@@ -3209,6 +3209,7 @@
+ 	mutex_lock(&cap->vdev.entity.graph_obj.mdev->graph_mutex);
+ 	vin_dfs_handler(vind, 1);
+ 	vin_timer_init(cap->vinc);
++	int bind_on = 0;
+ 
+ 	if (vinc->dma_merge_mode) {
+ 		if (vinc->id % 2 == 1 && vin_core_gbl[vinc->id - 1]) {
+@@ -3216,13 +3217,30 @@
+ 			ret = vin_pipeline_call(vinc_bind, set_stream, &vinc_bind->vid_cap.pipe, vinc_bind->stream_idx);
+ 			if (ret < 0)
+ 				vin_err("video%d %s error!\n", vinc_bind->id, __func__);
+-			set_bit(VIN_STREAM, &vinc_bind->vid_cap.state);
++			else {
++				set_bit(VIN_STREAM, &vinc_bind->vid_cap.state);
++				bind_on = 1;
++			}
+ 		}
+ 	}
+ 
+ 	ret = vin_pipeline_call(cap->vinc, set_stream, &cap->pipe, cap->vinc->stream_idx);
+-	if (ret < 0)
++	if (ret < 0) {
+ 		vin_err("video%d %s error!\n", vinc->id, __func__);
++		/* leave the node as VIDIOC_STREAMOFF does: not streaming, links
++		 * and DFS released, so the opener can reopen and retry */
++		if (bind_on) {
++			clear_bit(VIN_STREAM, &vinc_bind->vid_cap.state);
++			vin_pipeline_call(vinc_bind, set_stream, &vinc_bind->vid_cap.pipe, 0);
++		}
++		set_bit(VIN_LPM, &cap->state);
++		__csi_isp_setup_link(vinc, 0);
++		__vin_sensor_setup_link(vinc, module, valid_idx, 0);
++		vin_dfs_handler(vind, 0);
++		mutex_unlock(&cap->vdev.entity.graph_obj.mdev->graph_mutex);
++		vin_timer_del(vinc);
++		return ret;
++	}
+ 	set_bit(VIN_STREAM, &cap->state);
+ 
+ 	/* set saved exp and gain for reopen, you can call the api in sensor_reg_init */

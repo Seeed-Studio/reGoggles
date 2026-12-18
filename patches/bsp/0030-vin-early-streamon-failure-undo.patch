@@ -1,0 +1,38 @@
+Subject: vin: undo the early mipi/sensor start when it fails
+
+The offline-TDM stream-on starts MIPI and the sensor before the capture
+path. When that early start failed it jumped to the error label, whose
+undo loop walks back from the MAIN loop's index — which has not run
+yet. The result was undefined: the walk-back never reaches the sensor
+and MIPI, so they stayed counted as streaming and every later stream-on
+skipped the sensor silently (pipeline "built", no frames, until reboot;
+bench 2026-12-04: one camera-2 I2C failure at stream-on poisoned every
+following start). Undo exactly what the early start switched on and
+return.
+
+--- a/bsp/drivers/vin/vin.c
++++ b/bsp/drivers/vin/vin.c
+@@ -1788,8 +1788,21 @@
+ 			if (!p->sd[idx2] || !p->sd[idx2]->entity.graph_obj.mdev)
+ 				continue;
+ 			ret = __vin_subdev_set_stream(p->sd[idx2], idx2, 1);
+-			if (ret < 0 && ret != -ENODEV)
+-				goto error;
++			if (ret < 0 && ret != -ENODEV) {
++				/* undo exactly what this early start switched on and
++				 * return: the error label walks back from the main
++				 * loop's index, which has not run yet (bench 12-04:
++				 * a camera-2 sensor that failed here left its
++				 * stream_count raised — every later stream-on skipped
++				 * the sensor silently: pipeline "built", no frames,
++				 * until reboot) */
++				for (; idx2 <= VIN_IND_MIPI; idx2++) {
++					if (!p->sd[idx2] || !p->sd[idx2]->entity.graph_obj.mdev)
++						continue;
++					__vin_subdev_set_stream(p->sd[idx2], idx2, 0);
++				}
++				return ret;
++			}
+ 		}
+ 		usleep_range(100000, 101000);
+ 	}

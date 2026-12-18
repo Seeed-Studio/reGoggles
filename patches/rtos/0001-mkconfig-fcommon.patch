@@ -1,0 +1,13 @@
+diff --git a/rtos/lichee/rtos/.dbuild/dbuild.mk b/rtos/lichee/rtos/.dbuild/dbuild.mk
+index 9a2dd46..d6a60c9 100644
+--- a/rtos/lichee/rtos/.dbuild/dbuild.mk
++++ b/rtos/lichee/rtos/.dbuild/dbuild.mk
+@@ -327,7 +327,7 @@ else
+ endif
+ 
+ $(DBUILD_ROOT).dbuild/scripts/mkconfig/mkconfig$(OS_EXT): $(DBUILD_ROOT).dbuild/scripts/mkconfig/mkconfig.c
+-	$(Q)gcc $(DBUILD_ROOT).dbuild/scripts/mkconfig/mkconfig.c $(DBUILD_ROOT).dbuild/scripts/mkconfig/cfgparser.c $(DBUILD_ROOT).dbuild/scripts/mkconfig/cfgdefine.c -o $@
++	$(Q)gcc -fcommon $(DBUILD_ROOT).dbuild/scripts/mkconfig/mkconfig.c $(DBUILD_ROOT).dbuild/scripts/mkconfig/cfgparser.c $(DBUILD_ROOT).dbuild/scripts/mkconfig/cfgdefine.c -o $@
+ 
+ 
+ #

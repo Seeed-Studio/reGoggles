@@ -1,0 +1,244 @@
+software =
+{
+    version = "0.1.0";
+    description = "Firmware update for reGoggles";
+
+    stable = {
+
+        /* ------------------------- For emmc -------------------------*/
+        /* now in systemA, we need to upgrade systemB(bootB, rootfsB) */
+        now_A_next_B = {
+            images: (
+                {
+                    filename = "kernel";
+                    sha256 = "@kernel";
+                    device = "/dev/by-name/bootB";
+                    installed-directly = true;
+                },
+                {
+                    filename = "rootfs";
+                    sha256 = "@rootfs";
+                    device = "/dev/by-name/rootfsB";
+                    installed-directly = true;
+                },
+                {
+                    filename = "riscv";
+                    sha256 = "@riscv";
+                    device = "/dev/by-name/riscv0-r";
+                    installed-directly = true;
+                },
+                {
+                    filename = "uboot";
+                    sha256 = "@uboot";
+                    type = "awuboot";
+                },
+                {
+                    filename = "boot0";
+                    sha256 = "@boot0";
+                    type = "awboot0";
+                }
+            );
+
+            /* post-install readback: re-read the written partitions and
+             * compare sha256 — the raw installed-directly stream path
+             * does not verify hashes while writing (verified on EVT2);
+             * this fails the install AFTER writing but BEFORE the
+             * bootenv flip, keeping the board on the known-good slot */
+            scripts: (
+                {
+                    device = "/dev/by-name/bootB";
+                    type = "readback";
+                    properties: {
+                        sha256 = "@kernel";
+                        size = "@kernel";
+                    };
+                },
+                {
+                    device = "/dev/by-name/rootfsB";
+                    type = "readback";
+                    properties: {
+                        sha256 = "@rootfs";
+                        size = "@rootfs";
+                    };
+                },
+                {
+                    device = "/dev/by-name/riscv0-r";
+                    type = "readback";
+                    properties: {
+                        sha256 = "@riscv";
+                        size = "@riscv";
+                    };
+                }
+            );
+
+            bootenv: (
+                {
+                    name = "swu_mode";
+                    value = "";
+                },
+                {
+                    name = "boot_partition";
+                    value = "bootB";
+                },
+                {
+                    name = "root_partition";
+                    value = "rootfsB";
+                },
+                /* setargs_mmc derives root= from ${mmc_root} — without this
+                 * the new kernel would still mount the OLD slot's rootfs */
+                {
+                    name = "mmc_root";
+                    value = "/dev/by-name/rootfsB";
+                },
+                /* clear the watchdog counter so the freshly written slot
+                 * gets a full bootlimit again; altbootcmd points back at
+                 * the slot we are leaving (unconditional script — this
+                 * U-Boot has no Hush parser, so no branching in env);
+                 * upgrade_available arms the bootcount gate — without it
+                 * bootcount_load() returns 0 and the limit never fires */
+                {
+                    name = "upgrade_available";
+                    value = "1";
+                },
+                {
+                    name = "bootcount";
+                    value = "0";
+                },
+                {
+                    name = "altbootcmd";
+                    value = "run switch_to_A";
+                },
+                {
+                    name = "riscv_partition";
+                    value = "riscv0-r";
+                },
+                {
+                    name = "swu_next";
+                    value = "reboot";
+                }
+            );
+        }
+
+        /* now in systemB, we need to upgrade systemA(bootA, rootfsA) */
+        now_B_next_A = {
+            images: (
+                {
+                    filename = "kernel";
+                    sha256 = "@kernel";
+                    device = "/dev/by-name/bootA";
+                    installed-directly = true;
+                },
+                {
+                    filename = "rootfs";
+                    sha256 = "@rootfs";
+                    device = "/dev/by-name/rootfsA";
+                    installed-directly = true;
+                },
+                {
+                    filename = "riscv";
+                    sha256 = "@riscv";
+                    device = "/dev/by-name/riscv0";
+                    installed-directly = true;
+                },
+                {
+                    filename = "uboot";
+                    sha256 = "@uboot";
+                    type = "awuboot";
+                },
+                {
+                    filename = "boot0";
+                    sha256 = "@boot0";
+                    type = "awboot0";
+                }
+            );
+
+            scripts: (
+                {
+                    device = "/dev/by-name/bootA";
+                    type = "readback";
+                    properties: {
+                        sha256 = "@kernel";
+                        size = "@kernel";
+                    };
+                },
+                {
+                    device = "/dev/by-name/rootfsA";
+                    type = "readback";
+                    properties: {
+                        sha256 = "@rootfs";
+                        size = "@rootfs";
+                    };
+                },
+                {
+                    device = "/dev/by-name/riscv0";
+                    type = "readback";
+                    properties: {
+                        sha256 = "@riscv";
+                        size = "@riscv";
+                    };
+                }
+            );
+
+            bootenv: (
+                {
+                    name = "swu_mode";
+                    value = "";
+                },
+                {
+                    name = "boot_partition";
+                    value = "bootA";
+                },
+                {
+                    name = "root_partition";
+                    value = "rootfsA";
+                },
+                {
+                    name = "mmc_root";
+                    value = "/dev/by-name/rootfsA";
+                },
+                {
+                    name = "upgrade_available";
+                    value = "1";
+                },
+                {
+                    name = "bootcount";
+                    value = "0";
+                },
+                {
+                    name = "altbootcmd";
+                    value = "run switch_to_B";
+                },
+                {
+                    name = "riscv_partition";
+                    value = "riscv0";
+                },
+                {
+                    name = "swu_next";
+                    value = "reboot";
+                }
+            );
+        }
+
+    }
+
+    /* when not call with -e xxx,xxx    just clean */
+    bootenv: (
+        {
+            name = "swu_param";
+            value = "";
+        },
+        {
+            name = "swu_software";
+            value = "";
+        },
+        {
+            name = "swu_mode";
+            value = "";
+        },
+        {
+            name = "swu_version";
+            value = "";
+        }
+    );
+
+}

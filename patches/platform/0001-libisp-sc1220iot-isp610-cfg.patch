@@ -1,0 +1,69 @@
+From: reGoggles ISP610 bring-up
+Subject: [PATCH] libisp: wire sc1220iot ISP610 tuning config into libisp_ini
+
+Map SENSOR_NAME=sc1220iot to -DSENSOR_SC1220IOT=1 and register the
+reGoggles SC1220IOT ISP610 tuning header in cfg_arr[] for both the
+built-in (sc1220iot_mipi) and external module (sc1220iot_mipi_2)
+sensors across all three 30fps sensor windows (2000x1488, 1920x1080,
+1280x720).
+
+--- a/platform/allwinner/vision/libAWIspApi/isp_mpp/isp_v861/libisp/isp_cfg/tina.mk
++++ b/platform/allwinner/vision/libAWIspApi/isp_mpp/isp_v861/libisp/isp_cfg/tina.mk
+@@ -206,6 +206,10 @@
+     LOCAL_CFLAGS += -DSENSOR_IMX582=1
+     LOCAL_CXXFLAGS += -DSENSOR_IMX582=1
+ endif
++ifeq ($(findstring sc1220iot,$(SENSOR_NAME)), sc1220iot)
++    LOCAL_CFLAGS += -DSENSOR_SC1220IOT=1
++    LOCAL_CXXFLAGS += -DSENSOR_SC1220IOT=1
++endif
+ 
+ #Extra flags to give to the C preprocessor and programs that use it (the C and Fortran compilers).
+ LOCAL_CPPFLAGS := $(CPPFLAGS) $(LIBISP_CFG_CFLAGS)
+--- a/platform/allwinner/vision/libAWIspApi/isp_mpp/isp_v861/libisp/isp_cfg/isp_ini_parse.c
++++ b/platform/allwinner/vision/libAWIspApi/isp_mpp/isp_v861/libisp/isp_cfg/isp_ini_parse.c
+@@ -34,7 +34,7 @@
+ 	defined(SENSOR_GC4663) || defined(SENSOR_GC8613) || defined(SENSOR_SC485SL) || defined(SENSOR_SC635HAI) ||  \
+ 	defined(SENSOR_SC2337P) || defined(SENSOR_CV8002) || defined(SENSOR_SC533HAI) || defined(SENSOR_CV2005) ||  \
+ 	defined(SENSOR_IMX681) || defined(SENSOR_IMX766) || defined(SENSOR_CV5003) || defined(SENSOR_GC13A2) || \
+-	defined(SENSOR_IMX388D) || defined(SENSOR_IMX386) || defined(SENSOR_IMX582)
++	defined(SENSOR_IMX388D) || defined(SENSOR_IMX386) || defined(SENSOR_IMX582) || defined(SENSOR_SC1220IOT)
+ 
+ #ifdef SENSOR_CV2003
+ #include "SENSOR_H/cv2003/cv2003_mipi_isp610_20260109_103158_day.h"
+@@ -150,6 +150,10 @@
+ #include "SENSOR_H/imx582/imx582_mipi_1280_960_120fps_isp610.h"
+ #endif
+ 
++#ifdef SENSOR_SC1220IOT
++#include "SENSOR_H/sc1220iot/sc1220iot_mipi_2000_1488_30fps_isp610.h"
++#endif
++
+ #else
+ #include "SENSOR_H/gc4663/gc4663_mipi_default_ini_isp610.h"
+ #endif
+@@ -2041,7 +2045,7 @@
+ 	defined(SENSOR_GC4663) || defined(SENSOR_SC485SL) || defined(SENSOR_SC635HAI) ||  defined(SENSOR_GC8613) || \
+ 	defined(SENSOR_SC2337P) || defined(SENSOR_CV8002) || defined(SENSOR_SC533HAI) || defined(SENSOR_CV2005)  || \
+ 	defined(SENSOR_IMX681) || defined(SENSOR_IMX766) || defined(SENSOR_CV5003) || defined(SENSOR_GC13A2) || \
+-	defined(SENSOR_IMX388D) || defined(SENSOR_IMX386) || defined(SENSOR_IMX582)
++	defined(SENSOR_IMX388D) || defined(SENSOR_IMX386) || defined(SENSOR_IMX582) || defined(SENSOR_SC1220IOT)
+ #ifdef SENSOR_CV2003
+ 	{"cv2003_mipi",  "cv2003_mipi_isp610_20260109_103158_day", 1920, 1080, 15, 0, 0, &cv2003_mipi_isp_cfg},
+ 	{"cv2003_mipi",  "cv2003_mipi_isp610_20260109_103158_ir", 1920, 1080, 15, 0, 1, &cv2003_mipi_ir_isp_cfg},
+@@ -2160,6 +2164,15 @@
+ 	{"imx582_mipi", "imx582_mipi_1280_960_120fps_isp610", 1280, 960, 120, 0, 0, &imx582_mipi_1280_960_120fps_isp_cfg},
+ #endif
+ 
++#ifdef SENSOR_SC1220IOT
++	{"sc1220iot_mipi",   "sc1220iot_mipi_2000_1488_30fps_isp610", 2000, 1488, 30, 0, 0, &sc1220iot_mipi_isp_cfg},
++	{"sc1220iot_mipi",   "sc1220iot_mipi_2000_1488_30fps_isp610", 1920, 1080, 30, 0, 0, &sc1220iot_mipi_isp_cfg},
++	{"sc1220iot_mipi",   "sc1220iot_mipi_2000_1488_30fps_isp610", 1280, 720,  30, 0, 0, &sc1220iot_mipi_isp_cfg},
++	{"sc1220iot_mipi_2", "sc1220iot_mipi_2000_1488_30fps_isp610", 2000, 1488, 30, 0, 0, &sc1220iot_mipi_isp_cfg},
++	{"sc1220iot_mipi_2", "sc1220iot_mipi_2000_1488_30fps_isp610", 1920, 1080, 30, 0, 0, &sc1220iot_mipi_isp_cfg},
++	{"sc1220iot_mipi_2", "sc1220iot_mipi_2000_1488_30fps_isp610", 1280, 720,  30, 0, 0, &sc1220iot_mipi_isp_cfg},
++#endif
++
+ #else
+ 	{"gc4663_mipi", "gc4663_mipi_default_ini_isp610", 2560, 1440, 15, 0, 0, &gc4663_mipi_isp_cfg},
+ #endif

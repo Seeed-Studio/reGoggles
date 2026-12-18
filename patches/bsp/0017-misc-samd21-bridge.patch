@@ -1,0 +1,27 @@
+From: reGoggles EVT2 bring-up
+Subject: [PATCH] misc: register the SAMD21 IO bridge driver
+
+Wire the reGoggles MODULE2 SAMD21 bridge (shipped via rsync at
+bsp/drivers/misc/samd21-bridge/ — 8 GPIO / 4 PWM / 4 ADC / downstream
+I2C forward, protocol v2.1) into misc Kconfig and Makefile.
+
+--- a/bsp/drivers/misc/Kconfig
++++ b/bsp/drivers/misc/Kconfig
+@@ -30,4 +30,7 @@
+ source "$(BSP_TOP)drivers/misc/sunxi-aov/Kconfig"
+ source "$(BSP_TOP)drivers/misc/tiger-reg/Kconfig"
+ 
++#reGoggles MODULE2 SAMD21 IO bridge (gpio/pwm/adc/i2c-fwd over I2C)
++source "$(BSP_TOP)drivers/misc/samd21-bridge/Kconfig"
++
+ endmenu
+--- a/bsp/drivers/misc/Makefile
++++ b/bsp/drivers/misc/Makefile
+@@ -21,4 +21,6 @@
+ obj-y += amp_rootfs/
+ obj-y += sunxi-aov/
+ obj-y += sunxi-tvutils/
+-obj-y += tiger-reg/
++obj-y += tiger-reg/#reGoggles MODULE2 SAMD21 IO bridge
++obj-$(CONFIG_SAMD21_BRIDGE) += samd21-bridge/
++

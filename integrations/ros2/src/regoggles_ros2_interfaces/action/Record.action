@@ -1,0 +1,23 @@
+# A video-only recording task. Implemented with regoggles.capture so the
+# device creates the session directory (camera.record.start needs an existing
+# directory, which a host has no API to create).
+uint8[] cams            # 0 built-in, 1 external; empty = [0]
+uint16 segment_s
+uint16 duration_s       # 0 = run until canceled
+string audio_mode       # "mp4" / "wav" / ""
+uint8[] audio_mics
+int8 audio_gain_db
+
+---
+bool ok
+string session_id
+string dir
+string[] files
+uint64 total_bytes
+string error
+
+---
+string state
+uint32 elapsed_s
+string[] active_tracks
+string error

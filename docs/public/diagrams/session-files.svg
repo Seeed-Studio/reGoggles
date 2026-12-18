@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="590" viewBox="0 0 960 590" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title>Capture session directory layout</title>
+<desc>Each capture session is one directory. Native writers create their own files, regogglesd owns the manifest and file library, and clients read sessions through files.list, download, export, or host-side tools.</desc>
+<defs>
+  <filter id="card-shadow" x="-12%" y="-12%" width="124%" height="132%">
+    <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+</defs>
+<rect width="960" height="590" rx="16" fill="#FFFFFF"/>
+<rect x="24" y="16" width="912" height="64" rx="12" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1.25"/>
+<text x="42" y="47" font-size="20" fill="#0F172A" font-weight="700" text-anchor="start">One capture session = one directory</text>
+<text x="42" y="67" font-size="12.2" fill="#64748B" font-weight="400" text-anchor="start">Each process writes its own files; the file API discovers and delivers the result.</text>
+<text x="24" y="102" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">WRITERS</text>
+<rect x="24" y="112" width="218" height="60" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="24" y="112" width="5" height="60" rx="2.5" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="42" y="138.2125" font-size="14" fill="#0F172A" font-weight="700" text-anchor="start">regogglesd</text>
+<text x="42" y="156.6125" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start">capture composer</text>
+<line x1="242" y1="142" x2="278.8" y2="142.0" stroke="#2563EB" stroke-width="1.5" stroke-linecap="round"/>
+<polygon points="286.0,142.0 277.0,138.2 277.0,145.8" fill="#2563EB"/>
+<rect x="24" y="184" width="218" height="60" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="24" y="184" width="5" height="60" rx="2.5" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<text x="42" y="210.2125" font-size="14" fill="#0F172A" font-weight="700" text-anchor="start">media-pipeline</text>
+<text x="42" y="228.6125" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start">video + in-video audio</text>
+<line x1="242" y1="214" x2="278.8" y2="214.0" stroke="#7C3AED" stroke-width="1.5" stroke-linecap="round"/>
+<polygon points="286.0,214.0 277.0,210.2 277.0,217.8" fill="#7C3AED"/>
+<rect x="24" y="256" width="218" height="60" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="24" y="256" width="5" height="60" rx="2.5" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="42" y="282.2125" font-size="14" fill="#0F172A" font-weight="700" text-anchor="start">audiod</text>
+<text x="42" y="300.61249999999995" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start">audio-only sessions</text>
+<line x1="242" y1="286" x2="278.8" y2="286.0" stroke="#C2670A" stroke-width="1.5" stroke-linecap="round"/>
+<polygon points="286.0,286.0 277.0,282.2 277.0,289.8" fill="#C2670A"/>
+<rect x="24" y="328" width="218" height="60" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="24" y="328" width="5" height="60" rx="2.5" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="42" y="354.2125" font-size="14" fill="#0F172A" font-weight="700" text-anchor="start">sensord</text>
+<text x="42" y="372.61249999999995" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start">IMU tracks</text>
+<line x1="242" y1="358" x2="278.8" y2="358.0" stroke="#2E8B3A" stroke-width="1.5" stroke-linecap="round"/>
+<polygon points="286.0,358.0 277.0,354.2 277.0,361.8" fill="#2E8B3A"/>
+<rect x="24" y="400" width="218" height="60" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="24" y="400" width="5" height="60" rx="2.5" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="42" y="426.2125" font-size="14" fill="#0F172A" font-weight="700" text-anchor="start">tofd</text>
+<text x="42" y="444.61249999999995" font-size="11.5" fill="#64748B" font-weight="400" text-anchor="start">ToF tracks</text>
+<line x1="242" y1="430" x2="278.8" y2="430.0" stroke="#0F766E" stroke-width="1.5" stroke-linecap="round"/>
+<polygon points="286.0,430.0 277.0,426.2 277.0,433.8" fill="#0F766E"/>
+<rect x="286" y="94" width="410" height="404" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.25" filter="url(#card-shadow)"/>
+<rect x="287" y="95" width="408" height="62" rx="11" fill="#1E293B" stroke="none" stroke-width="1.25"/>
+<text x="306" y="123" font-size="15.2" fill="#FFFFFF" font-weight="700" text-anchor="start">recordings/&lt;session-id&gt;/</text>
+<text x="306" y="145" font-size="11.3" fill="#CBD5E1" font-weight="400" text-anchor="start">Files remain .part until they are finalized.</text>
+<rect x="300" y="174" width="382" height="36" rx="7" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="310" y="185" width="4" height="14" rx="2" fill="#2563EB" stroke="none" stroke-width="1.25"/>
+<text x="329" y="197" font-size="12.3" fill="#0F172A" font-weight="600" text-anchor="start">session.json</text>
+<text x="670" y="197" font-size="11.1" fill="#64748B" font-weight="400" text-anchor="end">manifest</text>
+<rect x="300" y="215" width="382" height="36" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="310" y="226" width="4" height="14" rx="2" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<text x="329" y="238" font-size="12.3" fill="#0F172A" font-weight="600" text-anchor="start">cam0-&lt;epoch&gt;-000.mp4</text>
+<text x="670" y="238" font-size="11.1" fill="#64748B" font-weight="400" text-anchor="end">video</text>
+<rect x="300" y="256" width="382" height="36" rx="7" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="310" y="267" width="4" height="14" rx="2" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<text x="329" y="279" font-size="12.3" fill="#0F172A" font-weight="600" text-anchor="start">cam0-&lt;epoch&gt;-000.jpg</text>
+<text x="670" y="279" font-size="11.1" fill="#64748B" font-weight="400" text-anchor="end">thumbnail</text>
+<rect x="300" y="297" width="382" height="36" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="310" y="308" width="4" height="14" rx="2" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<text x="329" y="320" font-size="12.3" fill="#0F172A" font-weight="600" text-anchor="start">cam0-&lt;epoch&gt;.timing</text>
+<text x="670" y="320" font-size="11.1" fill="#64748B" font-weight="400" text-anchor="end">frame timing</text>
+<rect x="300" y="338" width="382" height="36" rx="7" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="310" y="349" width="4" height="14" rx="2" fill="#7C3AED" stroke="none" stroke-width="1.25"/>
+<rect x="319" y="349" width="4" height="14" rx="2" fill="#C2670A" stroke="none" stroke-width="1.25"/>
+<text x="338" y="361" font-size="12.3" fill="#0F172A" font-weight="600" text-anchor="start">audio.wav · audio.timing</text>
+<text x="670" y="361" font-size="11.1" fill="#64748B" font-weight="400" text-anchor="end">optional</text>
+<rect x="300" y="379" width="382" height="36" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="310" y="390" width="4" height="14" rx="2" fill="#2E8B3A" stroke="none" stroke-width="1.25"/>
+<text x="329" y="402" font-size="12.3" fill="#0F172A" font-weight="600" text-anchor="start">imu0.rgimu · imu1.rgimu</text>
+<text x="670" y="402" font-size="11.1" fill="#64748B" font-weight="400" text-anchor="end">IMU blocks</text>
+<rect x="300" y="420" width="382" height="36" rx="7" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="310" y="431" width="4" height="14" rx="2" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="329" y="443" font-size="12.3" fill="#0F172A" font-weight="600" text-anchor="start">tof.rgtof</text>
+<text x="670" y="443" font-size="11.1" fill="#64748B" font-weight="400" text-anchor="end">depth frames</text>
+<text x="736" y="102" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">READERS</text>
+<rect x="738" y="132" width="198" height="60" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.25"/>
+<text x="837.0" y="158.3575" font-size="14" fill="#1D4ED8" font-weight="700" text-anchor="middle">files.list</text>
+<text x="837.0" y="176.5575" font-size="11.3" fill="#64748B" font-weight="400" text-anchor="middle">browse sessions and storage</text>
+<rect x="738" y="244" width="198" height="60" rx="12" fill="#ECFDF3" stroke="#2E8B3A" stroke-width="1.25"/>
+<text x="837.0" y="270.3575" font-size="14" fill="#0F172A" font-weight="700" text-anchor="middle">REST /v1/files</text>
+<text x="837.0" y="288.5575" font-size="11.3" fill="#64748B" font-weight="400" text-anchor="middle">download · resume · export</text>
+<rect x="738" y="356" width="198" height="60" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.25"/>
+<text x="837.0" y="382.3575" font-size="14" fill="#0F172A" font-weight="700" text-anchor="middle">SDK &amp; analysis</text>
+<text x="837.0" y="400.5575" font-size="11.3" fill="#64748B" font-weight="400" text-anchor="middle">decode · inspect · process</text>
+<line x1="696" y1="286" x2="716" y2="286" stroke="#64748B" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="716" y1="286" x2="716" y2="162" stroke="#2563EB" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="716" y1="162" x2="730.8" y2="162.0" stroke="#2563EB" stroke-width="1.5" stroke-linecap="round"/>
+<polygon points="738.0,162.0 729.0,158.2 729.0,165.8" fill="#2563EB"/>
+<line x1="716" y1="286" x2="716" y2="274" stroke="#2E8B3A" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="716" y1="274" x2="730.8" y2="274.0" stroke="#2E8B3A" stroke-width="1.5" stroke-linecap="round"/>
+<polygon points="738.0,274.0 729.0,270.2 729.0,277.8" fill="#2E8B3A"/>
+<line x1="716" y1="286" x2="716" y2="386" stroke="#334155" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="716" y1="386" x2="730.8" y2="386.0" stroke="#334155" stroke-width="1.5" stroke-linecap="round"/>
+<polygon points="738.0,386.0 729.0,382.2 729.0,389.8" fill="#334155"/>
+<text x="706" y="268" font-size="11" fill="#64748B" font-weight="600" text-anchor="end">read</text>
+<rect x="24" y="514" width="912" height="52" rx="12" fill="#ECFDF3" stroke="#BBF7D0" stroke-width="1.25"/>
+<text x="480" y="537" font-size="12.7" fill="#216E2C" font-weight="700" text-anchor="middle">All tracks use the same monotonic clock.</text>
+<text x="480" y="555" font-size="11.8" fill="#216E2C" font-weight="400" text-anchor="middle">session.json anchors that clock to wall time and lists every finalized file.</text>
+</svg>

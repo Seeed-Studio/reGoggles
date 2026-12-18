@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "regoggles-ble"
+version = "0.1.0"
+description = "reGoggles over the Bluetooth transparent pipe (bleak): the same /v1/call methods and bt.events pushes"
+license = { text = "Apache-2.0" }
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = ["bleak>=0.21"]
+
+[tool.setuptools]
+packages = ["regoggles_ble"]

@@ -1,0 +1,59 @@
+#!/bin/sh
+# regogglesd — application layer (REST/WebSocket over ubus). Plain-sh
+# (busybox init compatible). ubusd (S02ubusd) must be up first; the daemon
+# probes service objects lazily, so services may register in any order.
+# Stop is by pidfile: the process shows as plain `python3`, so killall
+# would take every python down with it.
+#
+# auth gate live since regoggles-sysd landed (2026-11-16): credentials in
+# /etc/shadow, login via POST /v1/auth/login. term/agent/upload routes are
+# not compiled in yet (see src/regogglesd/__main__.py port note).
+DAEMON=/usr/bin/python3
+PIDFILE=/var/run/regogglesd.pid
+
+case "$1" in
+    start|boot)
+        if [ -f "$PIDFILE" ] && kill -0 "$(cat $PIDFILE)" 2>/dev/null; then
+            exit 0
+        fi
+        mkdir -p /var/regoggles
+        # a freshly flashed board has no recordings root yet
+        mkdir -p /mnt/UDISK/recordings
+        # --ubus-timeout 20: slow service methods (wifi scan retries) can
+        # outlive the 5 s client default.
+        # respawn wrapper: an OOM/crash must not leave the web plane dead
+        # (bench 2026-11-17: a music conversion OOM-killed the daemon).
+        # trap-HUP idiom (same law as S51sysd): a start from an adb or
+        # ssh session is SIGHUP'd dead the moment that session closes
+        # (bench 2026-11-24: a hot-deployed regogglesd vanished this way)
+        ( trap "" HUP; while :; do
+            $DAEMON -m regogglesd --listen 0.0.0.0:80 --ubus-timeout 20 \
+                >>/tmp/regogglesd.log 2>&1
+            rc=$?
+            [ "$rc" -ne 0 ] && [ "$rc" -ne 143 ] && \
+                /usr/sbin/regoggles-crashlog regogglesd "$rc" /tmp/regogglesd.log
+            sleep 2
+          done ) </dev/null >/dev/null 2>&1 &
+        echo $! > "$PIDFILE"
+        ;;
+    stop)
+        # kill the daemon itself, not just the respawn wrapper: an orphan
+        # python keeps :80 and the OLD module loaded (bench 2026-11-17)
+        for p in $(pgrep -f "python3 -m regogglesd"); do
+            kill "$p" 2>/dev/null
+        done
+        [ -f "$PIDFILE" ] && {
+            kill "$(cat $PIDFILE)" 2>/dev/null
+            rm -f "$PIDFILE"
+        }
+        ;;
+    restart)
+        "$0" stop
+        sleep 1
+        "$0" start
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart}" >&2
+        exit 1
+        ;;
+esac

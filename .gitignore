@@ -1,0 +1,64 @@
+# External Tina SDK base and local build tree
+/tina-sdk/
+/build/
+/out/
+/.regoggles-state/
+
+# Local-only facts, credentials, and bench data
+/.local/
+/AGENTS.local.md
+*.local
+*.local.md
+
+# Firmware and prebuilt artifacts
+*.tar.gz
+*.zip
+*.img
+*.bin
+*.fw
+*.ipk
+
+# firmware-bundle is a required public firmware build input
+!/firmware-bundle/
+!/firmware-bundle/**
+
+# C and kernel build output
+*.o
+*.ko
+*.mod
+*.mod.c
+*.cmd
+.tmp_versions/
+Module.symvers
+modules.order
+
+# Python and Node
+__pycache__/
+*.py[cod]
+*$py.class
+.pio/
+.venv/
+venv/
+ENV/
+node_modules/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+
+# Docs site output
+/docs/.vitepress/dist/
+/docs/.vitepress/cache/
+
+# Editor and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+/tmp/
+*.log

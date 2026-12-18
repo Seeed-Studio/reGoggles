@@ -1,0 +1,61 @@
+From: reGoggles EVT2 bring-up
+Subject: [PATCH] swupdate: gate runtime deps with SWUPDATE_SYM, not literal
+ SWUPDATE_CONFIG_*
+
+The Package DEPENDS block gates the runtime (ipkg) dependencies on the
+literal symbols SWUPDATE_CONFIG_* (e.g. +SWUPDATE_CONFIG_LIBCONFIG:libconfig),
+but this SDK's Config.in only defines the SWUPDATE_DEFAULT_* variants — the
+SWUPDATE_CONFIG_* set exists solely under CONFIG_SWUPDATE_CUSTOM, which is
+not set. Every runtime dependency is therefore permanently inactive, while
+PKG_BUILD_DEPENDS (which correctly uses SWUPDATE_$(SWUPDATE_SYM)_*) pulls the
+libraries in anyway. The result is the classic build failure:
+
+    Package swupdate is missing dependencies for the following libraries:
+    libconfig.so.11
+    libota-burnboot.so
+
+because $(PKG_INFO_DIR)/swupdate.provides — the union of the IDEPEND closure's
+provides (include/package-ipkg.mk:210) — never includes libconfig/ota-burnboot
+no matter what the .config or regenerated tmp/.packageinfo say.
+
+Fix: use SWUPDATE_$(SWUPDATE_SYM)_* in the runtime DEPENDS too, so with
+SWUPDATE_CUSTOM unset (SWUPDATE_SYM=DEFAULT) the enabled
+CONFIG_SWUPDATE_DEFAULT_{LIBCONFIG,AWBOOT_HANDLER,UBOOT,HASH_VERIFY} symbols
+actually pull +libconfig, +ota-burnboot, +uboot-envtools, +libopenssl.
+
+Verified: swupdate_2019.11-5_*.ipk builds and lands in the rootfs; the
+dependency check passes (swupdate.provides gains libconfig.so.11 and
+libota-burnboot.so).
+
+---
+ .../allwinner/system/swupdate/Makefile          | 18 +++++++++---------
+ 1 file changed, 9 insertions(+), 9 deletions(-)
+
+diff --git a/openwrt/package/allwinner/system/swupdate/Makefile b/openwrt/package/allwinner/system/swupdate/Makefile
+--- a/openwrt/package/allwinner/system/swupdate/Makefile
++++ b/openwrt/package/allwinner/system/swupdate/Makefile
+@@ -61,15 +61,15 @@ define Package/$(PKG_NAME)
+   TITLE:=software update for embedded system
+   DEPENDS:=\
+     +zlib \
+-    +SWUPDATE_CONFIG_LIBCONFIG:libconfig \
+-    +SWUPDATE_CONFIG_CURL:curl \
+-    +SWUPDATE_CONFIG_UBOOT:uboot-envtools \
+-    +SWUPDATE_CONFIG_MTD:mtd-utils \
+-    +SWUPDATE_CONFIG_AWBOOT_HANDLER:ota-burnboot \
+-    +SWUPDATE_CONFIG_SURICATTA_HAWKBIT:libjson-c \
+-    +SWUPDATE_CONFIG_HASH_VERIFY:libopenssl \
+-    +SWUPDATE_CONFIG_RDIFFHANDLER:librsync \
+-    +SWUPDATE_CONFIG_ZSTD:libzstd \
++    +SWUPDATE_$(SWUPDATE_SYM)_LIBCONFIG:libconfig \
++    +SWUPDATE_$(SWUPDATE_SYM)_CURL:curl \
++    +SWUPDATE_$(SWUPDATE_SYM)_UBOOT:uboot-envtools \
++    +SWUPDATE_$(SWUPDATE_SYM)_MTD:mtd-utils \
++    +SWUPDATE_$(SWUPDATE_SYM)_AWBOOT_HANDLER:ota-burnboot \
++    +SWUPDATE_$(SWUPDATE_SYM)_SURICATTA_HAWKBIT:libjson-c \
++    +SWUPDATE_$(SWUPDATE_SYM)_HASH_VERIFY:libopenssl \
++    +SWUPDATE_$(SWUPDATE_SYM)_RDIFFHANDLER:librsync \
++    +SWUPDATE_$(SWUPDATE_SYM)_ZSTD:libzstd \
+
+   MENU:=1
+ endef

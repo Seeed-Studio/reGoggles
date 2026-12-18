@@ -1,0 +1,32 @@
+From: reGoggles overlay
+Subject: [PATCH] vin: register the SC1220IOT sensor driver
+
+Wire the reGoggles SC1220IOT sensor driver (shipped via rsync at
+bsp/drivers/vin/modules/sensor/sc1220iot_mipi.c) into the sensor
+Kconfig and Makefile. Probe-first driver: power-on + MCLK 24 MHz +
+I2C ID detect (0xd59e); no register init table until vendor FAE
+settings arrive.
+
+diff -Nurp a/bsp/drivers/vin/modules/sensor/Kconfig b/bsp/drivers/vin/modules/sensor/Kconfig
+--- a/bsp/drivers/vin/modules/sensor/Kconfig
++++ b/bsp/drivers/vin/modules/sensor/Kconfig
+@@ -570,4 +570,8 @@ config SENSOR_GSV1127E
+ 	tristate "use gsv1127e driver"
+ 	default n
+ 
++config SENSOR_SC1220IOT
++	tristate "use sc1220iot driver (reGoggles, probe-first)"
++	default n
++
+ endmenu
+diff -Nurp a/bsp/drivers/vin/modules/sensor/Makefile b/bsp/drivers/vin/modules/sensor/Makefile
+--- a/bsp/drivers/vin/modules/sensor/Makefile
++++ b/bsp/drivers/vin/modules/sensor/Makefile
+@@ -118,5 +118,6 @@ obj-$(CONFIG_SENSOR_TP2815)			+= tp2815_m
+ obj-$(CONFIG_SENSOR_TP9930)			+= tp9930.o
+ obj-$(CONFIG_SENSOR_TP9950)			+= tp9950.o
+ obj-$(CONFIG_SENSOR_MS7200)			+= ms7200/
++obj-$(CONFIG_SENSOR_SC1220IOT)			+= sc1220iot_mipi.o
+ obj-$(CONFIG_SENSOR_RK628F)			+= rk628f/
+ obj-$(CONFIG_SENSOR_GSV1127E)			+= gsv1127e_mipi.o
+\ No newline at end of file

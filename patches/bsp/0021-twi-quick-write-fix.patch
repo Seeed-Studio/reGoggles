@@ -1,0 +1,31 @@
+Subject: twi: drv-mode zero-length write (SMBus quick) programs a pure address packet
+
+sunxi_twi_drv_tx_one_msg() computed data_byte = msg->len - 1 for every
+len != 1, so a zero-length write (SMBus quick, i2cdetect's write probe /
+i2ctransfer w0) underflowed to 255: the engine waited for 255 data bytes
+nobody ever put in the FIFO. Every ACKing slave then held the transfer
+until the 3s timeout (EEPROM 0x50, PY32 0x11, SAMD21 0x21 all measured),
+and i2cdetect -y stalled seconds per device.
+
+Program addr_byte=0 + data_byte=0 for len==0: pure address packet, the
+correct quick-write semantics. ACKing slaves detect again and the probe
+completes instantly (bench 2026-11-18: w0 3s -> 0s everywhere, full
+write scan 6s -> 3s, 0x21 shows ACK).
+---
+diff --git a/bsp/drivers/twi/twi-sunxi-core.c b/bsp/drivers/twi/twi-sunxi-core.c
+--- a/bsp/drivers/twi/twi-sunxi-core.c
++++ b/bsp/drivers/twi/twi-sunxi-core.c
+@@ -1796,6 +1796,13 @@
+ 	if (msg->len == 1) {
+ 		sunxi_twi_drv_set_addr_byte(twi->base_addr, 0);
+ 		sunxi_twi_drv_set_data_byte(twi->base_addr, msg->len);
++	} else if (msg->len == 0) {
++		/* SMBus quick (zero-length write): pure address packet.
++		 * The old len-1 underflow programmed 255 phantom data bytes
++		 * and the engine starved waiting for data nobody sends
++		 * (3s timeout on every ACKing slave). */
++		sunxi_twi_drv_set_addr_byte(twi->base_addr, 0);
++		sunxi_twi_drv_set_data_byte(twi->base_addr, 0);
+ 	} else {
+ 		sunxi_twi_drv_set_addr_byte(twi->base_addr, 1);
+ 		sunxi_twi_drv_set_data_byte(twi->base_addr, msg->len - 1);

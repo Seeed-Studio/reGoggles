@@ -1,0 +1,21 @@
+diff -Nurp a/bsp/drivers/Kconfig b/bsp/drivers/Kconfig
+--- a/bsp/drivers/Kconfig	2026-10-24 04:20:52.090448500 +0000
++++ b/bsp/drivers/Kconfig	2026-10-24 04:20:52.148450033 +0000
+@@ -163,4 +163,7 @@ source "$(BSP_TOP)drivers/tsc/Kconfig"
+ #psram
+ source "$(BSP_TOP)drivers/psram/Kconfig"
+ 
++#reGoggles WQ7036AX companion SoC (keys/LED/audio/passthrough)
++source "$(BSP_TOP)drivers/wq7036/Kconfig"
++
+ endmenu
+diff -Nurp a/bsp/drivers/Makefile b/bsp/drivers/Makefile
+--- a/bsp/drivers/Makefile	2026-10-24 04:20:52.087448421 +0000
++++ b/bsp/drivers/Makefile	2026-10-24 04:20:52.116449187 +0000
+@@ -162,3 +162,6 @@ obj-y += tsc/
+ 
+ #psram
+ obj-y += psram/
++
++#reGoggles WQ7036AX companion SoC (keys/LED/audio/passthrough)
++obj-$(CONFIG_REGOGGLES_WQ7036) += wq7036/

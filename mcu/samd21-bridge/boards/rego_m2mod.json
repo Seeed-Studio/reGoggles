@@ -1,0 +1,40 @@
+{
+  "build": {
+    "arduino": {
+      "ldscript": "flash_0.ld"
+    },
+    "core": "arduino",
+    "cpu": "cortex-m0plus",
+    "extra_flags": "-DARDUINO_ARCH_SAMD -DARDUINO_REGO_M2MOD -DARM_MATH_CM0PLUS -D__SAMD21G18A__ -DCRYSTALLESS",
+    "f_cpu": "48000000L",
+    "mcu": "samd21g18a",
+    "system": "samd",
+    "variant": "arduino_zero",
+    "vid": "0x2341",
+    "pid": "0x8057",
+    "usb_manufacturer": "reGoggles",
+    "usb_product": "MODULE2-IOEXP",
+    "hwids": [
+      [
+        "0x2341",
+        "0x8057"
+      ]
+    ]
+  },
+  "debugTool": "jlink",
+  "name": "reGoggles MODULE2 SAMD21 IO-expander",
+  "upload_protocol": "swd",
+  "url": "https://regoggles.example/module2",
+  "vendor": "regoggles",
+  "upload": {
+    "maximum_ram_size": 32768,
+    "maximum_size": 262144
+  },
+  "frameworks": [
+    "arduino",
+    "cmsis"
+  ],
+  "platforms": [
+    "atmelsam"
+  ]
+}

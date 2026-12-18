@@ -1,0 +1,23 @@
+aic8800_fdrv: default custregd=true — permissive custom regdomain
+
+Without it the wiphy stays on the world regulatory domain where every
+5 GHz channel is passive (NO-IR) and hostapd refuses AP mode:
+"Frequency 5180 (primary) not allowed for AP mode, flags: 0x853 NO-IR"
+(board-reproduced 2026-11-02). With custregd the driver installs its
+built-in permissive regdom (rwnx_regdom, WIPHY_SELF_MANAGED) at wiphy
+registration and 5G HE80 AP works (vendor whitepaper: "5G 80MHz
+11ac/11ax AP requires custregd=true"). The runtime module parameter is
+accepted but never applies (board-tested insmod custregd=Y -> still N),
+so the default is flipped at compile time.
+
+--- a/bsp/drivers/net/wireless/aic8800/aic8800_fdrv/rwnx_mod_params.c	2026-11-02 08:21:38.943696996 +0000
++++ b/bsp/drivers/net/wireless/aic8800/aic8800_fdrv/rwnx_mod_params.c	2026-11-02 08:21:38.949697133 +0000
+@@ -54,7 +54,7 @@
+ 	COMMON_PARAM(mutx, true, true)
+ 	COMMON_PARAM(mutx_on, true, true)
+ 	COMMON_PARAM(use_80, false, false)
+-	COMMON_PARAM(custregd, false, false)
++	COMMON_PARAM(custregd, true, true)
+ 	COMMON_PARAM(custchan, false, false)
+ 	COMMON_PARAM(roc_dur_max, 500, 500)
+ 	COMMON_PARAM(listen_itv, 0, 0)

@@ -1,0 +1,30 @@
+Subject: udc: skip VBUS disconnect when no det_vbus_supply configured
+
+When det_vbus_supply is not present in DTS, the UDC driver's
+sunxi_vbus_det_work() falls through to calling driver->disconnect(),
+which tears down the gadget. This breaks UVC streaming on boards
+without VBUS power supply detection (like reGoggles EVT2).
+
+Fix: return early from vbus_det_work when no det_vbus_supply
+property exists in the UDC device node.
+---
+ bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c b/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c
+index 1111111..2222222 100644
+--- a/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c
++++ b/bsp/drivers/usb/sunxi_usb/udc/sunxi_udc.c
+@@ -3719,6 +3719,10 @@ static void sunxi_vbus_det_work(struct work_struct *work)
+ 	udc = container_of(work, struct sunxi_udc, vbus_det_work.work);
+
+ #if IS_ENABLED(CONFIG_POWER_SUPPLY)
++	/* No VBUS supply configured - assume always connected, skip detection */
++	if (!of_find_property(g_udc_pdev->dev.of_node, "det_vbus_supply", NULL))
++		return;
++
+ 	if (of_find_property(g_udc_pdev->dev.of_node, "det_vbus_supply", NULL))
+ 		psy = devm_power_supply_get_by_phandle(&g_udc_pdev->dev,
+ 						     "det_vbus_supply");
+--
+2.25.1

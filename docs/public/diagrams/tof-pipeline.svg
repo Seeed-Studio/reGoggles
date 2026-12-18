@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="400" viewBox="0 0 960 400" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title>ToF depth pipeline</title>
+<desc>The optional VL53L9 ToF module feeds VIN4 through a pass-through path and tofd; outputs are tof.samples events, frame.bin, and .rgtof capture. It shares the MIPI path with Camera 1.</desc>
+<defs>
+  <filter id="card-shadow" x="-12%" y="-12%" width="124%" height="132%">
+    <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0F172A" flood-opacity="0.08"/>
+  </filter>
+</defs>
+<rect width="960" height="400" rx="16" fill="#FFFFFF"/>
+<text x="42" y="44" font-size="20" fill="#0F172A" font-weight="700" text-anchor="start">ToF depth pipeline</text>
+<text x="42" y="66" font-size="12" fill="#64748B" font-weight="400" text-anchor="start">The optional ToF module on the general expansion port publishes samples, frames, and .rgtof.</text>
+<rect x="24" y="110" width="180" height="110" rx="12" fill="#F0FDFA" stroke="none" stroke-width="1.25"/>
+<rect x="24" y="110" width="5" height="110" rx="2.5" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="114.0" y="154.18" font-size="14" fill="#115E59" font-weight="700" text-anchor="middle">VL53L9</text>
+<text x="114.0" y="171.68" font-size="10.6" fill="#115E59" font-weight="400" text-anchor="middle">54 × 42 depth field</text>
+<text x="114.0" y="187.05" font-size="10.6" fill="#115E59" font-weight="400" text-anchor="middle">MIPI · I2C control</text>
+<line x1="204" y1="165" x2="242.8" y2="165.0" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="250.0,165.0 241.0,161.2 241.0,168.8" fill="#0F766E"/>
+<rect x="250" y="110" width="190" height="110" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="250" y="110" width="5" height="110" rx="2.5" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="345.0" y="154.01749999999998" font-size="13.5" fill="#0F172A" font-weight="700" text-anchor="middle">VIN4 · VIPP4</text>
+<text x="345.0" y="171.34249999999997" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">RAW8 pass-through</text>
+<text x="345.0" y="186.71249999999998" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">30 fps</text>
+<line x1="440" y1="165" x2="478.8" y2="165.0" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="486.0,165.0 477.0,161.2 477.0,168.8" fill="#0F766E"/>
+<rect x="486" y="110" width="170" height="110" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+<rect x="486" y="110" width="5" height="110" rx="2.5" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="571.0" y="154.01749999999998" font-size="13.5" fill="#0F172A" font-weight="700" text-anchor="middle">tofd</text>
+<text x="571.0" y="171.34249999999997" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">stream control</text>
+<text x="571.0" y="186.71249999999998" font-size="10.6" fill="#64748B" font-weight="400" text-anchor="middle">frame + samples</text>
+<line x1="656" y1="165" x2="694.8" y2="165.0" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="702.0,165.0 693.0,161.2 693.0,168.8" fill="#0F766E"/>
+<rect x="702" y="96" width="234" height="52" rx="12" fill="#F0FDFA" stroke="none" stroke-width="1.25"/>
+<rect x="702" y="96" width="5" height="52" rx="2.5" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="819.0" y="118.69999999999999" font-size="12.6" fill="#115E59" font-weight="700" text-anchor="middle">tof.samples</text>
+<text x="819.0" y="135.31" font-size="10.2" fill="#115E59" font-weight="400" text-anchor="middle">nearest zone · distance</text>
+<rect x="702" y="156" width="234" height="52" rx="12" fill="#F0FDFA" stroke="none" stroke-width="1.25"/>
+<rect x="702" y="156" width="5" height="52" rx="2.5" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="819.0" y="178.7" font-size="12.6" fill="#115E59" font-weight="700" text-anchor="middle">/v1/tof/frame.bin</text>
+<text x="819.0" y="195.30999999999997" font-size="10.2" fill="#115E59" font-weight="400" text-anchor="middle">latest full frame</text>
+<rect x="702" y="216" width="234" height="52" rx="12" fill="#F0FDFA" stroke="none" stroke-width="1.25"/>
+<rect x="702" y="216" width="5" height="52" rx="2.5" fill="#0F766E" stroke="none" stroke-width="1.25"/>
+<text x="819.0" y="238.7" font-size="12.6" fill="#115E59" font-weight="700" text-anchor="middle">tofN.rgtof</text>
+<text x="819.0" y="255.30999999999997" font-size="10.2" fill="#115E59" font-weight="400" text-anchor="middle">capture recording</text>
+<rect x="24" y="286" width="912" height="94" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.25"/>
+<text x="40" y="310" font-size="11.5" fill="#64748B" font-weight="700" text-anchor="start" letter-spacing="0.8">CONSTRAINTS</text>
+<text x="40" y="336.0" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start">The ToF module and Camera 1 share a MIPI path: stop one before starting the other.</text>
+<text x="40" y="353.1" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start">Do not combine tof and video1 in the same capture session; camera 0 can run with ToF.</text>
+<text x="40" y="370.2" font-size="11.4" fill="#334155" font-weight="400" text-anchor="start">The module is hot-pluggable and re-registers on power-up; start streaming after it appears in tof.status.</text>
+</svg>

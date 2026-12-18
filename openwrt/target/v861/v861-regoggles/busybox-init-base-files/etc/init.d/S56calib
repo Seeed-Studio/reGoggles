@@ -1,0 +1,10 @@
+#!/bin/sh
+# S56calib — the Bluetooth calibration backup goes back into the companion
+# once it answers (regoggles-calib boot); nothing is written when it agrees.
+
+case "$1" in
+start|boot)
+	[ -f /calib/wq7036ax/bt.conf ] || exit 0
+	( trap "" HUP; /usr/sbin/regoggles-calib boot ) &
+	;;
+esac

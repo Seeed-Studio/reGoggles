@@ -1,0 +1,600 @@
+Subject: vin: register a sensor that was absent at boot
+
+Sensors are probed once, at boot. A module that is not seated, or not
+powered, then never gets registered: nothing probes it again and the
+vincs of its sensor list keep no video node, so plugging it later is
+useless until the next reboot (ToF on extension slot 2, bench
+2026-12-11: the chip answers on i2c-1 after the slot powers up, the
+video node never appears).
+
+Split the per-vinc body of vin_create_media_links() and
+vin_setup_default_links() into helpers (the boot loop calls them
+unchanged) and add a late path for one sensor list: the same probe as at
+boot, the video nodes of the list's vincs, their links (skipping a link
+a pipeline linked at boot already owns, the media core does not check
+for duplicates) and the default link setup, then the subdev nodes. It
+does not touch the md clocks and resets, a reset toggle would hit every
+running pipeline, and it only registers: a sensor that goes away later
+stays registered (its driver re-inits the chip at stream-on) and its
+nodes go at the next boot.
+
+/sys/bus/platform/devices/5800800.vind/sensor_register: read = per
+sensor list the sensor and its video nodes; write "<list>" or "all" =
+register late. -ENODEV when no sensor answers, so the caller can retry.
+
+--- a/bsp/drivers/vin/vin.c
++++ b/bsp/drivers/vin/vin.c
+@@ -2371,8 +2371,19 @@
+ 	vin_log(VIN_LOG_MD, "%s\n", __func__);
+ }
+ 
++/* media_create_pad_link unless the two pads are linked already: the media
++ * core does not check for duplicates, and a vinc registered late shares its
++ * MIPI and CSI with pipelines linked at boot */
++static int vin_create_pad_link(bool once, struct media_entity *source, u16 spad,
++			       struct media_entity *sink, u16 kpad, u32 flags)
++{
++	if (once && media_entity_find_link(&source->pads[spad], &sink->pads[kpad]))
++		return 0;
++	return media_create_pad_link(source, spad, sink, kpad, flags);
++}
++
+ static int sensor_link_to_mipi_csi(struct modules_config *module,
+-					struct v4l2_subdev *to)
++					struct v4l2_subdev *to, bool once)
+ {
+ 	struct v4l2_subdev *sensor = NULL;
+ 	struct media_entity *source, *sink;
+@@ -2389,9 +2400,10 @@
+ 	sink = &to->entity;
+ 
+ #if IS_ENABLED(CONFIG_DEF_MEDIA_LINK)
+-	ret = media_create_pad_link(source, SENSOR_PAD_SOURCE, sink, 0, MEDIA_LNK_FL_ENABLED);
++	ret = vin_create_pad_link(once, source, SENSOR_PAD_SOURCE,
++				  sink, 0, MEDIA_LNK_FL_ENABLED);
+ #else
+-	ret = media_create_pad_link(source, SENSOR_PAD_SOURCE, sink, 0, 0);
++	ret = vin_create_pad_link(once, source, SENSOR_PAD_SOURCE, sink, 0, 0);
+ #endif
+ 
+ 	vin_log(VIN_LOG_MD, "created link [%s] %c> [%s]\n",
+@@ -2399,147 +2411,161 @@
+ 	return ret;
+ }
+ 
+-static int vin_create_media_links(struct vin_md *vind)
++/* The links of one vinc: sensor -> MIPI/CSI -> TDM/ISP, scaler -> vin core
++ * -> video node. The caller holds graph_mutex. A vinc without its CSI or
++ * scaler is skipped. Returns the error that stops the caller. */
++static int vin_create_vinc_links(struct vin_md *vind, struct vin_core *vinc,
++				 bool once)
+ {
+ 	struct v4l2_subdev *mipi, *csi, *isp, *scaler, *cap_sd;
+-	__maybe_unused struct v4l2_subdev *stat;
++	__maybe_unused struct v4l2_subdev *tdm_rx;
+ 	struct media_entity *source, *sink;
+ 	struct modules_config *module;
+-	int i, j, ret = 0;
+-	__maybe_unused struct v4l2_subdev *tdm_rx;
+-	struct vin_core *vinc = NULL;
+-
+-	for (i = 0; i < VIN_MAX_DEV; i++) {
+-
+-		vinc = vind->vinc[i];
++	int ret = 0;
+ 
+-		if (vinc == NULL)
+-			continue;
++	/* MIPI */
++	if (vinc->mipi_sel == 0xff)
++		mipi = NULL;
++	else
++		mipi = vind->mipi[vinc->mipi_sel].sd;
++	/* CSI */
++	if (vinc->csi_sel == 0xff)
++		csi = NULL;
++	else
++		csi = vind->csi[vinc->csi_sel].sd;
+ 
+-		/* MIPI */
+-		if (vinc->mipi_sel == 0xff)
+-			mipi = NULL;
+-		else
+-			mipi = vind->mipi[vinc->mipi_sel].sd;
+-		/* CSI */
+-		if (vinc->csi_sel == 0xff)
+-			csi = NULL;
+-		else
+-			csi = vind->csi[vinc->csi_sel].sd;
+-
+-		if (mipi != NULL) {
+-			/* link MIPI sensor */
+-			module = &vind->modules[vinc->rear_sensor];
+-			sensor_link_to_mipi_csi(module, mipi);
+-			if (vinc->rear_sensor != vinc->front_sensor) {
+-				module = &vind->modules[vinc->front_sensor];
+-				sensor_link_to_mipi_csi(module, mipi);
+-			}
++	if (mipi != NULL) {
++		/* link MIPI sensor */
++		module = &vind->modules[vinc->rear_sensor];
++		sensor_link_to_mipi_csi(module, mipi, once);
++		if (vinc->rear_sensor != vinc->front_sensor) {
++			module = &vind->modules[vinc->front_sensor];
++			sensor_link_to_mipi_csi(module, mipi, once);
++		}
+ 
+-			if (csi == NULL) {
+-				vin_err("MIPI Pipe line csi subdev is NULL, "
+-					"DevID is %d\n", i);
+-				continue;
+-			}
+-			source = &mipi->entity;
+-			sink = &csi->entity;
+-			ret = media_create_pad_link(source, MIPI_PAD_SOURCE,
+-						       sink, CSI_PAD_SINK,
+-						       MEDIA_LNK_FL_ENABLED);
+-		} else {
+-			/* link Bt.601 sensor */
+-			if (csi == NULL) {
+-				vin_err("Bt.601 Pipeline csi subdev is NULL, "
+-					"DevID is %d\n", i);
+-				continue;
+-			}
+-			module = &vind->modules[vinc->rear_sensor];
+-			sensor_link_to_mipi_csi(module, csi);
+-			if (vinc->rear_sensor != vinc->front_sensor) {
+-				module = &vind->modules[vinc->front_sensor];
+-				sensor_link_to_mipi_csi(module, csi);
+-			}
++		if (csi == NULL) {
++			vin_err("MIPI Pipe line csi subdev is NULL, "
++				"DevID is %d\n", vinc->id);
++			return 0;
+ 		}
++		source = &mipi->entity;
++		sink = &csi->entity;
++		ret = vin_create_pad_link(once, source, MIPI_PAD_SOURCE,
++					  sink, CSI_PAD_SINK,
++					  MEDIA_LNK_FL_ENABLED);
++	} else {
++		/* link Bt.601 sensor */
++		if (csi == NULL) {
++			vin_err("Bt.601 Pipeline csi subdev is NULL, "
++				"DevID is %d\n", vinc->id);
++			return 0;
++		}
++		module = &vind->modules[vinc->rear_sensor];
++		sensor_link_to_mipi_csi(module, csi, once);
++		if (vinc->rear_sensor != vinc->front_sensor) {
++			module = &vind->modules[vinc->front_sensor];
++			sensor_link_to_mipi_csi(module, csi, once);
++		}
++	}
+ 
+ #ifdef SUPPORT_ISP_TDM
+-		/* tdm */
+-		if (vinc->tdm_rx_sel == 0xff)
+-			tdm_rx = NULL;
+-		else
+-			tdm_rx = vind->tdm[vinc->tdm_rx_sel/TDM_RX_NUM].tdm_rx[vinc->tdm_rx_sel].sd;
+-		/* isp */
+-		if (vinc->isp_sel == 0xff)
+-			isp = NULL;
+-		else
+-			isp = vind->isp[vinc->isp_sel].sd;
+-
+-		if (tdm_rx != NULL) {
+-			source = &csi->entity;
+-			sink = &tdm_rx->entity;
++	/* tdm */
++	if (vinc->tdm_rx_sel == 0xff)
++		tdm_rx = NULL;
++	else
++		tdm_rx = vind->tdm[vinc->tdm_rx_sel/TDM_RX_NUM].tdm_rx[vinc->tdm_rx_sel].sd;
++	/* isp */
++	if (vinc->isp_sel == 0xff)
++		isp = NULL;
++	else
++		isp = vind->isp[vinc->isp_sel].sd;
++
++	if (tdm_rx != NULL) {
++		source = &csi->entity;
++		sink = &tdm_rx->entity;
+ #if IS_ENABLED(CONFIG_DEF_MEDIA_LINK)
+-			ret = media_create_pad_link(source, CSI_PAD_SOURCE,
+-						sink, TDM_PAD_SINK,
+-						MEDIA_LNK_FL_ENABLED);
++		ret = vin_create_pad_link(once, source, CSI_PAD_SOURCE,
++					  sink, TDM_PAD_SINK,
++					  MEDIA_LNK_FL_ENABLED);
+ #else
+-			ret = media_create_pad_link(source, CSI_PAD_SOURCE,
+-						sink, TDM_PAD_SINK,
+-						0);
++		ret = vin_create_pad_link(once, source, CSI_PAD_SOURCE,
++					  sink, TDM_PAD_SINK,
++					  0);
+ #endif
+-			vin_log(VIN_LOG_MD, "created link [%s] %c> [%s]\n",
+-				source->name, '=', sink->name);
++		vin_log(VIN_LOG_MD, "created link [%s] %c> [%s]\n",
++			source->name, '=', sink->name);
+ 
+-			source = &tdm_rx->entity;
+-			sink = &isp->entity;
+-			ret = media_create_pad_link(source, TDM_PAD_SOURCE,
+-						sink, ISP_PAD_SINK,
+-						MEDIA_LNK_FL_ENABLED);
+-			vin_log(VIN_LOG_MD, "created link [%s] %c> [%s]\n",
+-				source->name, '=', sink->name);
+-		} else {
++		source = &tdm_rx->entity;
++		sink = &isp->entity;
++		ret = vin_create_pad_link(once, source, TDM_PAD_SOURCE,
++					  sink, ISP_PAD_SINK,
++					  MEDIA_LNK_FL_ENABLED);
++		vin_log(VIN_LOG_MD, "created link [%s] %c> [%s]\n",
++			source->name, '=', sink->name);
++	} else {
+ #if IS_ENABLED(CONFIG_DEF_MEDIA_LINK)
+-			source = &csi->entity;
+-			sink = &isp->entity;
+-			ret = media_create_pad_link(source, CSI_PAD_SOURCE,
+-						sink, ISP_PAD_SINK,
+-						MEDIA_LNK_FL_ENABLED);
+-			vin_log(VIN_LOG_MD, "created link [%s] %c> [%s]\n",
+-				source->name, '=', sink->name);
++		source = &csi->entity;
++		sink = &isp->entity;
++		ret = vin_create_pad_link(once, source, CSI_PAD_SOURCE,
++					  sink, ISP_PAD_SINK,
++					  MEDIA_LNK_FL_ENABLED);
++		vin_log(VIN_LOG_MD, "created link [%s] %c> [%s]\n",
++			source->name, '=', sink->name);
+ #endif
+-		}
++	}
+ #endif
+-		cap_sd = &vinc->vid_cap.subdev;
++	cap_sd = &vinc->vid_cap.subdev;
+ 
+-		/* SCALER */
+-		scaler = vind->scaler[vinc->vipp_sel].sd;
+-		if (scaler == NULL)
+-			continue;
+-		/* Link Vin Core */
+-		source = &scaler->entity;
+-		sink = &cap_sd->entity;
+-		ret = media_create_pad_link(source, SCALER_PAD_SOURCE,
+-					       sink, VIN_SD_PAD_SINK,
+-					       MEDIA_LNK_FL_ENABLED);
+-		if (ret)
+-			break;
++	/* SCALER */
++	scaler = vind->scaler[vinc->vipp_sel].sd;
++	if (scaler == NULL)
++		return 0;
++	/* Link Vin Core */
++	source = &scaler->entity;
++	sink = &cap_sd->entity;
++	ret = vin_create_pad_link(once, source, SCALER_PAD_SOURCE,
++				  sink, VIN_SD_PAD_SINK,
++				  MEDIA_LNK_FL_ENABLED);
++	if (ret)
++		return ret;
+ 
+-		/* Notify vin core subdev entity */
+-		ret = media_entity_call(sink, link_setup, &sink->pads[0],
+-					&source->pads[SCALER_PAD_SOURCE],
+-					MEDIA_LNK_FL_ENABLED);
+-		if (ret)
+-			break;
++	/* Notify vin core subdev entity */
++	ret = media_entity_call(sink, link_setup, &sink->pads[0],
++				&source->pads[SCALER_PAD_SOURCE],
++				MEDIA_LNK_FL_ENABLED);
++	if (ret)
++		return ret;
+ 
+-		vin_log(VIN_LOG_MD, "created link [%s] %c> [%s]\n",
+-			source->name, '=', sink->name);
++	vin_log(VIN_LOG_MD, "created link [%s] %c> [%s]\n",
++		source->name, '=', sink->name);
++
++	source = &cap_sd->entity;
++	sink = &vinc->vid_cap.vdev.entity;
++	ret = vin_create_pad_link(once, source, VIN_SD_PAD_SOURCE,
++				  sink, 0, MEDIA_LNK_FL_ENABLED);
++	if (ret)
++		return ret;
++	vin_log(VIN_LOG_MD, "created link [%s] %c> [%s]\n",
++		source->name, '=', sink->name);
++
++	return 0;
++}
++
++static int vin_create_media_links(struct vin_md *vind)
++{
++	struct v4l2_subdev *isp, *scaler;
++	__maybe_unused struct v4l2_subdev *csi;
++	__maybe_unused struct v4l2_subdev *stat;
++	struct media_entity *source, *sink;
++	int i, j, ret = 0;
+ 
+-		source = &cap_sd->entity;
+-		sink = &vinc->vid_cap.vdev.entity;
+-		ret = media_create_pad_link(source, VIN_SD_PAD_SOURCE,
+-					       sink, 0, MEDIA_LNK_FL_ENABLED);
++	for (i = 0; i < VIN_MAX_DEV; i++) {
++		if (vind->vinc[i] == NULL)
++			continue;
++
++		ret = vin_create_vinc_links(vind, vind->vinc[i], false);
+ 		if (ret)
+ 			break;
+-		vin_log(VIN_LOG_MD, "created link [%s] %c> [%s]\n",
+-			source->name, '=', sink->name);
+ 	}
+ #if !IS_ENABLED(CONFIG_DEF_MEDIA_LINK)
+ 	for (i = 0; i < VIN_MAX_CSI; i++) {
+@@ -2598,54 +2624,208 @@
+ 	return ret;
+ }
+ 
+-static int vin_setup_default_links(struct vin_md *vind)
++/* Enable the vinc's ISP -> scaler link and build its pipeline from the
++ * graph. media_entity_setup_link takes graph_mutex itself, so the caller
++ * must not hold it. */
++static int vin_setup_vinc_default(struct vin_md *vind, struct vin_core *vinc)
+ {
+ 	struct v4l2_subdev *isp, *scaler;
++	struct media_link *link = NULL;
++	struct vin_pipeline *p = NULL;
++	int ret;
++
++	/* ISP */
++	if (vinc->isp_sel == 0xff)
++		isp = NULL;
++	else
++		isp = vind->isp[vinc->isp_sel].sd;
++
++	/* SCALER */
++	if (vinc->vipp_sel == 0xff)
++		scaler = NULL;
++	else
++		scaler = vind->scaler[vinc->vipp_sel].sd;
++	if (isp && scaler)
++		link = media_entity_find_link(&isp->entity.pads[ISP_PAD_SOURCE],
++					      &scaler->entity.pads[SCALER_PAD_SINK]);
++
++	if (!link) {
++		vin_err("media_entity_find_link null\n");
++		return -ENOLINK;
++	}
++
++	vin_log(VIN_LOG_MD, "link: source %s sink %s\n",
++		link->source->entity->name,
++		link->sink->entity->name);
++	ret = media_entity_setup_link(link, MEDIA_LNK_FL_ENABLED);
++	if (ret)
++		vin_err("media_entity_setup_link error\n");
++
++	p = &vinc->vid_cap.pipe;
++	vin_md_prepare_pipeline(p, &vinc->vid_cap.vdev.entity);
++
++	return ret;
++}
++
++static int vin_setup_default_links(struct vin_md *vind)
++{
+ 	int i, ret = 0;
+ 
+ 	for (i = 0; i < VIN_MAX_DEV; i++) {
+-		struct vin_core *vinc = NULL;
+-		struct media_link *link = NULL;
+-		struct vin_pipeline *p = NULL;
++		int r;
+ 
+-		vinc = vind->vinc[i];
+-		if (vinc == NULL)
++		if (vind->vinc[i] == NULL)
+ 			continue;
++		/* a vinc without its ISP -> scaler link is logged and skipped */
++		r = vin_setup_vinc_default(vind, vind->vinc[i]);
++		if (r != -ENOLINK)
++			ret = r;
++	}
+ 
+-		/* ISP */
+-		if (vinc->isp_sel == 0xff)
+-			isp = NULL;
+-		else
+-			isp = vind->isp[vinc->isp_sel].sd;
+-
+-		/* SCALER */
+-		if (vinc->vipp_sel == 0xff)
+-			scaler = NULL;
+-		else
+-			scaler = vind->scaler[vinc->vipp_sel].sd;
+-		if (isp && scaler)
+-			link = media_entity_find_link(&isp->entity.pads[ISP_PAD_SOURCE],
+-						      &scaler->entity.pads[SCALER_PAD_SINK]);
+-
+-		if (link) {
+-			vin_log(VIN_LOG_MD, "link: source %s sink %s\n",
+-				link->source->entity->name,
+-				link->sink->entity->name);
+-			ret = media_entity_setup_link(link, MEDIA_LNK_FL_ENABLED);
+-			if (ret)
+-				vin_err("media_entity_setup_link error\n");
+-		} else {
+-			vin_err("media_entity_find_link null\n");
+-			continue;
++	return ret;
++}
++
++/* ---------- late sensor registration ----------
++ * A sensor that was absent or unpowered at boot never gets registered: the
++ * probe runs once and the vincs of its list keep no video node. Writing a
++ * sensor list here redoes what the probe did for it, so a module plugged
++ * later is usable without a reboot. Register only: a sensor that goes away
++ * afterwards stays registered (its driver re-inits the chip at stream-on)
++ * and its nodes go at the next boot. The md clocks and resets are left
++ * alone, a reset toggle would hit every running pipeline. */
++static DEFINE_MUTEX(vin_md_late_lock);
++
++/* < 0: error (-ENODEV: no sensor answered); else the video nodes it added */
++static int vin_md_register_late(struct vin_md *vind, int list)
++{
++	struct sensor_list *sensors;
++	int i, j, ret = 0, nodes = 0;
++
++	if (list < 0 || list >= VIN_MAX_DEV)
++		return -EINVAL;
++	sensors = &vind->modules[list].sensors;
++
++	mutex_lock(&vin_md_late_lock);
++	if (sensors->valid_idx != NO_VALID_SENSOR)
++		goto out;		/* registered at boot or by an earlier write */
++
++	/* the probe of the boot path: the sensor drivers bring up their own
++	 * MCLK and power sequence */
++	vin_pin_enable(vind);
++	for (j = 0; j < sensors->detect_num; j++) {
++		if (sensors->use_sensor_list == 1)
++			__vin_handle_sensor_info(list, &sensors->inst[j]);
++
++		if (__vin_register_module(vind, &vind->modules[list], j)) {
++			sensors->valid_idx = j;
++			break;
+ 		}
++	}
++	vin_pin_disable(vind);
++	if (sensors->valid_idx == NO_VALID_SENSOR) {
++		vin_log(VIN_LOG_MD, "list%d: no sensor answered\n", list);
++		ret = -ENODEV;
++		goto out;
++	}
++
++	/* the video nodes of the vincs that wait for this list */
++	for (i = 0; i < VIN_MAX_DEV; i++) {
++		struct vin_core *vinc = sunxi_vin_core_get_dev(i);
++
++		if (vinc == NULL || vind->vinc[i] != NULL ||
++		    vinc->rear_sensor != list)
++			continue;
++		vinc->v4l2_dev = &vind->v4l2_dev;
++		if (vin_md_register_core_entity(vind, vinc) == 0)
++			nodes++;
++	}
++	if (!nodes)
++		goto out;
+ 
+-		p = &vinc->vid_cap.pipe;
+-		vin_md_prepare_pipeline(p, &vinc->vid_cap.vdev.entity);
++	mutex_lock(&vind->media_dev.graph_mutex);
++	for (i = 0; i < VIN_MAX_DEV; i++) {
++		if (vind->vinc[i] == NULL || vind->vinc[i]->rear_sensor != list)
++			continue;
++		ret = vin_create_vinc_links(vind, vind->vinc[i], true);
++		if (ret)
++			break;
++	}
++	mutex_unlock(&vind->media_dev.graph_mutex);
++	if (ret)
++		goto out;
++	for (i = 0; i < VIN_MAX_DEV; i++) {
++		if (vind->vinc[i] == NULL || vind->vinc[i]->rear_sensor != list)
++			continue;
++		ret = vin_setup_vinc_default(vind, vind->vinc[i]);
++		if (ret)
++			goto out;
+ 	}
++	ret = v4l2_device_register_subdev_nodes(&vind->v4l2_dev);
++	if (ret)
++		goto out;
++	vin_log(VIN_LOG_MD, "list%d registered late: %s, %d video node(s)\n",
++		list, sensors->inst[sensors->valid_idx].cam_name, nodes);
++	ret = nodes;
+ 
++out:
++	mutex_unlock(&vin_md_late_lock);
+ 	return ret;
+ }
+ 
++static ssize_t vin_md_sensor_register_show(struct device *dev,
++					   struct device_attribute *attr,
++					   char *buf)
++{
++	struct platform_device *pdev = to_platform_device(dev);
++	struct vin_md *vind = platform_get_drvdata(pdev);
++	ssize_t n = 0;
++	int i, j;
++
++	for (i = 0; i < VIN_MAX_DEV; i++) {
++		struct sensor_list *sensors = &vind->modules[i].sensors;
++		const char *name = "none";
++
++		if (sensors->valid_idx != NO_VALID_SENSOR)
++			name = sensors->inst[sensors->valid_idx].cam_name;
++		n += sysfs_emit_at(buf, n, "%d: %s", i, name);
++		for (j = 0; j < VIN_MAX_DEV; j++)
++			if (vind->vinc[j] && vind->vinc[j]->rear_sensor == i)
++				n += sysfs_emit_at(buf, n, " %s",
++					video_device_node_name(&vind->vinc[j]->vid_cap.vdev));
++		n += sysfs_emit_at(buf, n, "\n");
++	}
++
++	return n;
++}
++
++/* "<sensor list>" or "all": register a sensor that was absent at boot */
++static ssize_t vin_md_sensor_register_store(struct device *dev,
++					    struct device_attribute *attr,
++					    const char *buf, size_t count)
++{
++	struct platform_device *pdev = to_platform_device(dev);
++	struct vin_md *vind = platform_get_drvdata(pdev);
++	int ret = 0, list;
++
++	if (!strncmp(buf, "all", 3)) {
++		for (list = 0; list < VIN_MAX_DEV; list++) {
++			int r = vin_md_register_late(vind, list);
++
++			if (r < 0 && r != -ENODEV)
++				ret = r;
++		}
++	} else {
++		if (kstrtoint(buf, 0, &list))
++			return -EINVAL;
++		ret = vin_md_register_late(vind, list);
++	}
++
++	return ret < 0 ? ret : count;
++}
++
++static DEVICE_ATTR(sensor_register, S_IWUSR | S_IRUGO,
++		   vin_md_sensor_register_show, vin_md_sensor_register_store);
++
+ #if IS_ENABLED(CONFIG_MULTI_FRAME) || defined(MULTI_FRM_MERGE_INT)
+ static irqreturn_t vin_top_isr(int irq, void *priv)
+ {
+@@ -3007,6 +3187,9 @@
+ 		goto err_clk;
+ 
+ 	ret = device_create_file(&pdev->dev, &dev_attr_subdev_api);
++	ret = device_create_file(&pdev->dev, &dev_attr_sensor_register);
++	if (ret)
++		goto err_clk;
+ 	if (ret)
+ 		goto err_clk;
+ 
+@@ -3038,6 +3221,7 @@
+ 	struct vin_md *vind = (struct vin_md *)dev_get_drvdata(&pdev->dev);
+ 
+ 	device_remove_file(&pdev->dev, &dev_attr_subdev_api);
++	device_remove_file(&pdev->dev, &dev_attr_sensor_register);
+ 	vin_md_put_clocks(vind);
+ 	vin_mclk_pin_release(vind);
+ 	vin_gpio_release(vind);

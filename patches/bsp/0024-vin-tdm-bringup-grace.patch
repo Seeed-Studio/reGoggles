@@ -1,0 +1,414 @@
+Subject: vin: tdm bring-up grace + wedged-pipe tx recycle
+
+Each sensor's first frame out of stream-on is partial (measured on
+EVT2: error fires exactly one frame period after "stream on", e.g.
+1449x871 / 1843x651 against a 2000x1488 window; the PY32-proxied
+camera takes 335 ms of init writes before its first frame). The rx
+hardware drops these frames and resynchronizes on its own - but the
+frame-error ISR marks tdm_rx_reset and feeds the >=10-pass rate
+limiter for the reset workqueue. The limiter counter was a function
+static that accumulated across stream on/off cycles, so after ~10
+accumulated bring-up errors the heavy workqueue reset fired
+mid-bring-up, tore the parser down while the sensors kept streaming,
+and manufactured the real error storm ("tdm0 rx0 frame error! width
+is 0" x hundreds, ~0.5 s, 2-3 of 8 starts). __sunxi_tdm_reset() is
+compiled out for TDM_V230 (#if VIN_FALSE), so the workqueue is the
+only recovery path.
+
+Fix 1 - bring-up grace: stamp rx arm time in sunxi_tdm_subdev_s_stream
+(); for 2 s after an rx arms (reopened when a second rx arms - arming
+rx1 disturbs a streaming rx0 - and extended 300 ms per tolerated
+error, 64-error cap), rx frame-error/lost PDs are cleared and counted
+without marking reset or arming the workqueue. The limiter counter is
+zeroed at arm.
+
+Fix 2 - wedged-pipe escalation: a separate failure mode leaves an rx
+delivering nothing (csi frame count 0 while the parser still sees
+frame-end sync, stable garbage widths) that no rx-side reset cures and
+a sensor restart does not cure either (both tested on the bench) - the
+poison sits in the tdm top/TX time-share, which the reset workqueue
+never touches. When a rx delivers 0 frames across 2 workqueue passes,
+recycle the whole top/TX (full re-enable via sunxi_tdm_top_s_stream
+with a temporarily zeroed stream_cnt) and re-arm every streaming rx
+with a fresh grace window. Rate-limited to once per 2 s so the
+collateral disturbance of one rx cannot cascade into a reset loop.
+---
+
+Fix 3 - blanking-timed join: arming the second rx while the first rx's
+frame is ACTIVE desyncs the time-share and permanently wedges the live
+rx (w0/h1232 error family, ~15-19% of joins = the frame blanking duty
+cycle; the wedge survives every recycle attempted). Wait for the
+streaming rx to leave the frame (csic_tdm_rx_get_processing == 0)
+before the join's register writes.
+--- a/bsp/drivers/vin/vin-tdm/vin_tdm.c
++++ b/bsp/drivers/vin/vin-tdm/vin_tdm.c
+@@ -1710,6 +1710,10 @@
+ }
+ #endif
+ 
++/* isr-side workqueue rate limiter pass count; zeroed at stream arm so it
++ * cannot accumulate across stream on/off cycles */
++static int tdm_reset_task_cnt;
++
+ static int sunxi_tdm_subdev_s_stream(struct v4l2_subdev *sd, int enable)
+ {
+ 	struct tdm_rx_dev *tdm_rx = v4l2_get_subdevdata(sd);
+@@ -1950,14 +1954,53 @@
+ 		sunxi_tdm_top_s_stream(tdm_rx, enable);
+ 		tdm_set_rx_data_rate(tdm_rx, enable);
+ 		tdm->tdm_rx_reset[tdm_rx->id] = 0;
++		tdm->rx_arm_ns[tdm_rx->id] = ktime_get_ns();
++		tdm->rx_grace_errs[tdm_rx->id] = 0;
++		if (tdm->stream_cnt > 0) {
++			/* joining a live tdm: arm at a frame boundary of the
++			 * streaming rx — arming mid-frame desyncs the
++			 * time-share and wedges the live rx (~15% of joins,
++			 * bench 2026-11-19) */
++			int live, tries;
++			u32 cnt[TDM_RX_NUM] = {};
++
++			for (live = 0; live < TDM_RX_NUM; live++)
++				if (live != tdm_rx->id && tdm->tdm_rx[live].streaming)
++					cnt[live] = csic_tdm_rx_get_frame_cnt(tdm->id, live);
++			for (tries = 0; tries < 800; tries++) {
++				int moved = 0;
++
++				for (live = 0; live < TDM_RX_NUM; live++) {
++					if (live == tdm_rx->id ||
++					    !tdm->tdm_rx[live].streaming)
++						continue;
++					if (csic_tdm_rx_get_frame_cnt(tdm->id, live) != cnt[live])
++						moved = 1;
++				}
++				if (moved)
++					break;
++				usleep_range(125, 135);
++			}
++		}
+ 		tdm_set_rx_cfg(tdm_rx, 1);
+ 		csic_tdm_rx_enable(tdm->id, tdm_rx->id);
+ 		csic_tdm_rx_cap_enable(tdm->id, tdm_rx->id);
+ 		vin_print("tdm%d rx%d armed (stream_cnt %d)\n",
+ 			  tdm->id, tdm_rx->id, tdm->stream_cnt);
++		/* arming one rx disturbs rx already streaming — reopen their
++		 * bring-up window and restart the isr limiter budget */
++		tdm_reset_task_cnt = 0;
++		for (i = 0; i < TDM_RX_NUM; i++) {
++			if (i == tdm_rx->id || !tdm->tdm_rx[i].streaming)
++				continue;
++			tdm->rx_arm_ns[i] = ktime_get_ns();
++			tdm->rx_grace_errs[i] = 0;
++		}
+ 		vin_log(VIN_LOG_FMT, "rx%d init end\n", tdm_rx->id);
+ 		if (tdm_rx1) {
+ 			tdm->tdm_rx_reset[1] = 0;
++			tdm->rx_arm_ns[1] = ktime_get_ns();
++			tdm->rx_grace_errs[1] = 0;
+ 			tdm_set_rx_cfg(tdm_rx1, 1);
+ 			csic_tdm_rx_enable(tdm->id, tdm_rx1->id);
+ 			csic_tdm_rx_cap_enable(tdm->id, tdm_rx1->id);
+@@ -1965,6 +2008,8 @@
+ 		}
+ 		if (tdm_rx2) {
+ 			tdm->tdm_rx_reset[2] = 0;
++			tdm->rx_arm_ns[2] = ktime_get_ns();
++			tdm->rx_grace_errs[2] = 0;
+ 			tdm_set_rx_cfg(tdm_rx2, 1);
+ 			csic_tdm_rx_enable(tdm->id, tdm_rx2->id);
+ 			csic_tdm_rx_cap_enable(tdm->id, tdm_rx2->id);
+@@ -1972,6 +2017,8 @@
+ 		}
+ 		if (tdm_rx3) {
+ 			tdm->tdm_rx_reset[3] = 0;
++			tdm->rx_arm_ns[3] = ktime_get_ns();
++			tdm->rx_grace_errs[3] = 0;
+ 			tdm_set_rx_cfg(tdm_rx3, 1);
+ 			csic_tdm_rx_enable(tdm->id, tdm_rx3->id);
+ 			csic_tdm_rx_cap_enable(tdm->id, tdm_rx3->id);
+@@ -3010,6 +3057,37 @@
+ }
+ #endif
+ 
++/* full tdm top/TX recycle: the rx-path reset in v2_handle never touches
++ * the tx side, and a wedged tx time-share starves an rx forever (frames
++ * stop reaching the isp, csi frame count 0) */
++static void tdm_tx_recycle(struct tdm_dev *tdm)
++{
++	u32 cnt = tdm->stream_cnt;
++	int j;
++
++	csic_tdm_int_disable(tdm->id, TDM_INT_ALL);
++	csic_tdm_tx_cap_disable(tdm->id);
++	csic_tdm_tx_disable(tdm->id);
++	csic_tdm_disable(tdm->id);
++	csic_tdm_top_disable(tdm->id);
++	usleep_range(2000, 2100);
++
++	tdm->stream_cnt = 0;
++	sunxi_tdm_top_s_stream(&tdm->tdm_rx[0], 1);
++	tdm->stream_cnt = cnt;
++
++	for (j = 0; j < TDM_RX_NUM; j++) {
++		if (!tdm->tdm_rx[j].streaming)
++			continue;
++		csic_tdm_rx_disable(tdm->id, j);
++		csic_tdm_rx_cap_disable(tdm->id, j);
++		csic_tdm_rx_enable(tdm->id, j);
++		csic_tdm_rx_cap_enable(tdm->id, j);
++		tdm->rx_arm_ns[j] = ktime_get_ns();
++		tdm->rx_grace_errs[j] = 0;
++	}
++}
++
+ static void __sunxi_tdm_reset_v2_handle(struct work_struct *work)
+ {
+ 	struct tdm_dev *tdm = container_of(work, struct tdm_dev, tdm_reset_task);
+@@ -3025,6 +3103,7 @@
+ 	unsigned long flags;
+ 	struct dma_capture_status cap_status;
+ 	struct prs_signal_status prs_sig_status;
++	u32 rx_frames = 0;
+ 	__maybe_unused struct tdm_buffer *buf = NULL;
+ 
+ 	if (tdm->stream_cnt == 0)
+@@ -3091,6 +3170,7 @@
+ 					csic_tdm_rx_disable(tdm->id, vinc->tdm_rx_sel);
+ 					csic_tdm_rx_cap_disable(tdm->id, vinc->tdm_rx_sel);
+ 					vin_print("%s:workqueue tdm_rx%d reset!!!, isp frame count is %d\n", __func__, vinc->tdm_rx_sel, isp->isp_frame_number);
++				rx_frames = isp->isp_frame_number;
+ 					tdm_rx = &tdm->tdm_rx[vinc->tdm_rx_sel];
+ 					if (tdm_rx->ws.wdr_mode == ISP_DOL_WDR_MODE) {
+ 						csic_tdm_rx_disable(tdm->id, vinc->tdm_rx_sel + 1);
+@@ -3141,6 +3221,39 @@
+ 
+ 		usleep_range(5000, 5200);
+ 
++		/* rx delivering nothing across resets = wedged pipe (csi
++		 * frame count 0 while the parser still sees frame-end sync);
++		 * rx-side resets cannot cure it. Recycle the whole tdm
++		 * top/TX once per 2 s — resetting one rx disturbs the other,
++		 * and that collateral must not cascade */
++		if (rx_frames == 0)
++			tdm->rx_wedge_cnt[k]++;
++		else
++			tdm->rx_wedge_cnt[k] = 0;
++		if (tdm->rx_wedge_cnt[k] >= 2 && vinc &&
++		    vinc->tdm_rx_sel == tdm->tdm_rx[k].id &&
++		    (tdm->last_recycle_ns == 0 ||
++		     ktime_get_ns() - tdm->last_recycle_ns > 2ULL * NSEC_PER_SEC)) {
++			tdm->rx_wedge_cnt[k] = 0;
++			tdm->last_recycle_ns = ktime_get_ns();
++			vin_print("tdm%d rx%d wedged: recycling sensor + mipi + tx/top\n", tdm->id, k);
++			/* wedge classes bench-2026-11-19: (a) alignment
++			 * latched from sensor's first partial frame — fixed
++			 * by late capture; (b) the second camera's sensor
++			 * detect aborts (fwd-bus NACK) and its PA_CFG1 mclk
++			 * pin reconfig stuns THIS sensor — restart it plus
++			 * the whole capture chain */
++			v4l2_subdev_call(vinc->vid_cap.pipe.sd[VIN_IND_SENSOR],
++					 video, s_stream, 0);
++			v4l2_subdev_call(vinc->vid_cap.pipe.sd[VIN_IND_MIPI],
++					 video, s_stream, 0);
++			v4l2_subdev_call(vinc->vid_cap.pipe.sd[VIN_IND_SENSOR],
++					 video, s_stream, 1);
++			v4l2_subdev_call(vinc->vid_cap.pipe.sd[VIN_IND_MIPI],
++					 video, s_stream, 1);
++			tdm_tx_recycle(tdm);
++		}
++
+ 		/*****************start*******************/
+ 		reset_flag = 1;
+ 		for (i = 0; i < VIN_MAX_DEV; i++) {
+@@ -3635,6 +3748,29 @@
+ }
+ #endif
+ 
++/* first frames after sensor stream-on are partial; the rx drops them on its
++ * own — only the error/reset churn they trigger is harmful. cold start
++ * (first stream after boot) garbage lasts >600 ms, so the window also
++ * extends while errors keep coming, up to a bounded count */
++#define TDM_BRINGUP_GRACE_MS 2000
++#define TDM_BRINGUP_GRACE_MAX_ERRS 64
++static bool tdm_rx_in_bringup(struct tdm_dev *tdm, int id)
++{
++	if (!tdm->rx_arm_ns[id] || tdm->rx_grace_errs[id] >= TDM_BRINGUP_GRACE_MAX_ERRS)
++		return false;
++	return (ktime_get_ns() - tdm->rx_arm_ns[id]) / NSEC_PER_MSEC <
++	       TDM_BRINGUP_GRACE_MS;
++}
++
++static u32 tdm_rx_tolerate(struct tdm_dev *tdm, int id)
++{
++	u32 prev = tdm->rx_grace_errs[id]++;
++
++	tdm->rx_arm_ns[id] = ktime_get_ns() -
++		(TDM_BRINGUP_GRACE_MS - 300) * NSEC_PER_MSEC;
++	return prev;
++}
++
+ static irqreturn_t tdm_isr(int irq, void *priv)
+ {
+ 	struct tdm_dev *tdm = (struct tdm_dev *)priv;
+@@ -3645,7 +3781,6 @@
+ 	unsigned int width = 0, height = 0;
+ 	unsigned long flags;
+ 	__maybe_unused bool reset_task_flag = 0;
+-	__maybe_unused static int reset_task_num;
+ 	__maybe_unused unsigned int i;
+ 	__maybe_unused int tx_remain;
+ 	__maybe_unused int head;
+@@ -3665,26 +3800,45 @@
+ 		csic_tdm_int_clear_status(tdm->id, RX_FRM_LOST_INT_EN);
+ 		if (csic_tdm_internal_get_status0(tdm->id, RX0_FRM_LOST_PD)) {
+ 			csic_tdm_internal_clear_status0(tdm->id, RX0_FRM_LOST_PD);
+-			vin_err("tdm%d rx0 frame lost!\n", tdm->id);
+-			tdm_rx_set_reset(tdm, 0);
++			if (tdm_rx_in_bringup(tdm, 0))
++				tdm_rx_tolerate(tdm, 0);
++			else {
++				vin_err("tdm%d rx0 frame lost!\n", tdm->id);
++				tdm_rx_set_reset(tdm, 0);
++				reset_task_flag = 1;
++			}
+ 		}
+ 		if (csic_tdm_internal_get_status0(tdm->id, RX1_FRM_LOST_PD)) {
+ 			csic_tdm_internal_clear_status0(tdm->id, RX1_FRM_LOST_PD);
+-			vin_err("tdm%d rx1 frame lost!\n", tdm->id);
+-			tdm_rx_set_reset(tdm, 1);
++			if (tdm_rx_in_bringup(tdm, 1))
++				tdm_rx_tolerate(tdm, 1);
++			else {
++				vin_err("tdm%d rx1 frame lost!\n", tdm->id);
++				tdm_rx_set_reset(tdm, 1);
++				reset_task_flag = 1;
++			}
+ 		}
+ #if defined TDM_V200 || defined TDM_V230
+ 		if (csic_tdm_internal_get_status0(tdm->id, RX2_FRM_LOST_PD)) {
+ 			csic_tdm_internal_clear_status0(tdm->id, RX2_FRM_LOST_PD);
+-			vin_err("tdm%d rx2 frame lost!\n", tdm->id);
+-			tdm_rx_set_reset(tdm, 2);
++			if (tdm_rx_in_bringup(tdm, 2))
++				tdm_rx_tolerate(tdm, 2);
++			else {
++				vin_err("tdm%d rx2 frame lost!\n", tdm->id);
++				tdm_rx_set_reset(tdm, 2);
++				reset_task_flag = 1;
++			}
+ 		}
+ 		if (csic_tdm_internal_get_status0(tdm->id, RX3_FRM_LOST_PD)) {
+ 			csic_tdm_internal_clear_status0(tdm->id, RX3_FRM_LOST_PD);
+-			vin_err("tdm%d rx2 frame lost!\n", tdm->id);
+-			tdm_rx_set_reset(tdm, 3);
++			if (tdm_rx_in_bringup(tdm, 3))
++				tdm_rx_tolerate(tdm, 3);
++			else {
++				vin_err("tdm%d rx2 frame lost!\n", tdm->id);
++				tdm_rx_set_reset(tdm, 3);
++				reset_task_flag = 1;
++			}
+ 		}
+-		reset_task_flag = 1;
+ #endif
+ 		__sunxi_tdm_reset(tdm);
+ 	}
+@@ -3693,30 +3847,61 @@
+ 		csic_tdm_int_clear_status(tdm->id, RX_FRM_ERR_INT_EN);
+ 		if (csic_tdm_internal_get_status0(tdm->id, RX0_FRM_ERR_PD)) {
+ 			csic_tdm_rx_get_size(tdm->id, 0, &width, &height);
+-			vin_err("tdm%d rx0 frame error! width is %d, height is %d\n", tdm->id, width, height);
+ 			csic_tdm_internal_clear_status0(tdm->id, RX0_FRM_ERR_PD);
+-			tdm_rx_set_reset(tdm, 0);
++			if (tdm_rx_in_bringup(tdm, 0)) {
++				if (tdm_rx_tolerate(tdm, 0) == 0)
++					vin_print("tdm%d rx0 bring-up frame error tolerated (w %d h %d)\n",
++						  tdm->id, width, height);
++			} else {
++				vin_err("tdm%d rx0 frame error! width is %d, height is %d\n",
++					tdm->id, width, height);
++				tdm_rx_set_reset(tdm, 0);
++				reset_task_flag = 1;
++			}
+ 		}
+ 		if (csic_tdm_internal_get_status0(tdm->id, RX1_FRM_ERR_PD)) {
+ 			csic_tdm_rx_get_size(tdm->id, 1, &width, &height);
+-			vin_err("tdm%d rx1 frame error! width is %d, height is %d\n", tdm->id, width, height);
+ 			csic_tdm_internal_clear_status0(tdm->id, RX1_FRM_ERR_PD);
+-			tdm_rx_set_reset(tdm, 1);
++			if (tdm_rx_in_bringup(tdm, 1)) {
++				if (tdm_rx_tolerate(tdm, 1) == 0)
++					vin_print("tdm%d rx1 bring-up frame error tolerated (w %d h %d)\n",
++						  tdm->id, width, height);
++			} else {
++				vin_err("tdm%d rx1 frame error! width is %d, height is %d\n",
++					tdm->id, width, height);
++				tdm_rx_set_reset(tdm, 1);
++				reset_task_flag = 1;
++			}
+ 		}
+ #if defined TDM_V200 || defined TDM_V230
+ 		if (csic_tdm_internal_get_status0(tdm->id, RX2_FRM_ERR_PD)) {
+ 			csic_tdm_rx_get_size(tdm->id, 0, &width, &height);
+-			vin_err("tdm%d rx2 frame error! width is %d, height is %d\n", tdm->id, width, height);
+ 			csic_tdm_internal_clear_status0(tdm->id, RX2_FRM_ERR_PD);
+-			tdm_rx_set_reset(tdm, 2);
++			if (tdm_rx_in_bringup(tdm, 2)) {
++				if (tdm_rx_tolerate(tdm, 2) == 0)
++					vin_print("tdm%d rx2 bring-up frame error tolerated (w %d h %d)\n",
++						  tdm->id, width, height);
++			} else {
++				vin_err("tdm%d rx2 frame error! width is %d, height is %d\n",
++					tdm->id, width, height);
++				tdm_rx_set_reset(tdm, 2);
++				reset_task_flag = 1;
++			}
+ 		}
+ 		if (csic_tdm_internal_get_status0(tdm->id, RX3_FRM_ERR_PD)) {
+ 			csic_tdm_rx_get_size(tdm->id, 1, &width, &height);
+-			vin_err("tdm%d rx3 frame error! width is %d, height is %d\n", tdm->id, width, height);
+ 			csic_tdm_internal_clear_status0(tdm->id, RX3_FRM_ERR_PD);
+-			tdm_rx_set_reset(tdm, 3);
++			if (tdm_rx_in_bringup(tdm, 3)) {
++				if (tdm_rx_tolerate(tdm, 3) == 0)
++					vin_print("tdm%d rx3 bring-up frame error tolerated (w %d h %d)\n",
++						  tdm->id, width, height);
++			} else {
++				vin_err("tdm%d rx3 frame error! width is %d, height is %d\n",
++					tdm->id, width, height);
++				tdm_rx_set_reset(tdm, 3);
++				reset_task_flag = 1;
++			}
+ 		}
+-		reset_task_flag = 1;
+ #endif
+ 		__sunxi_tdm_reset(tdm);
+ 	}
+@@ -4293,12 +4478,12 @@
+ 		vin_log(VIN_LOG_TDM, "tdm%d tx frame done!\n", tdm->id);
+ 	}
+ 
+-	if (reset_task_flag && !tdm->tdm_task_resetting_flag && reset_task_num >= 10) {
++	if (reset_task_flag && !tdm->tdm_task_resetting_flag && tdm_reset_task_cnt >= 10) {
+ 		tdm->tdm_task_resetting_flag = true;
+ 		schedule_work(&tdm->tdm_reset_task);
+-		reset_task_num = 0;
++		tdm_reset_task_cnt = 0;
+ 	} else {
+-		reset_task_num++;
++		tdm_reset_task_cnt++;
+ 	}
+ #endif
+ 	spin_unlock_irqrestore(&tdm->slock, flags);
+--- a/bsp/drivers/vin/vin-tdm/vin_tdm.h
++++ b/bsp/drivers/vin/vin-tdm/vin_tdm.h
+@@ -216,6 +216,10 @@
+ 	u8 rx_sw_finish_flag[TDM_RX_NUM];
+ #endif
+ 	struct work_struct tdm_reset_task;
++	u64 rx_arm_ns[TDM_RX_NUM];
++	u32 rx_grace_errs[TDM_RX_NUM];
++	u32 rx_wedge_cnt[TDM_RX_NUM];
++	u64 last_recycle_ns;
+ 	u32 work_mode;
+ 	u32 original_work_mode;
+ 	u32 bitmap_chn_use;

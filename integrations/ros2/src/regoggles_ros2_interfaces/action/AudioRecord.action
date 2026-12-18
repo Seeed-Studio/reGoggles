@@ -1,0 +1,22 @@
+# An audio-only recording task (WAV), published by audio_node after the
+# session closes. This is the "record first, publish after" path.
+uint16 duration_s       # 0 = run until canceled
+uint8[] mics            # 0 left, 1 right, 2 middle; empty = all three
+int8 gain_db
+bool enc                # coprocessor ENC mono on slot 0
+
+---
+bool ok
+string session_id
+string dir
+string file
+string[] files
+uint64 bytes
+uint64 total_bytes
+string error
+
+---
+string state
+uint32 elapsed_s
+string[] active_tracks
+string error
